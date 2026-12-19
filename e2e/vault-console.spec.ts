@@ -24,7 +24,16 @@ async function login(page: import('@playwright/test').Page, token = vaultToken) 
   await expect(page.getByRole('heading', { name: 'Application secrets' })).toBeVisible();
 }
 
-async function revokeToken(page: import('@playwright/test').Page, token: string) {
+async function loginAndRevokeToken(page: import('@playwright/test').Page, token: string) {
+  // Both initial Explorer requests must finish before the token is revoked.
+  await Promise.all([
+    page.waitForResponse((response) => (
+      response.url().endsWith('/v1/sys/capabilities-self')
+      && response.request().postDataJSON()?.paths?.includes('applications/config')
+    )),
+    login(page, token),
+  ]);
+  await expect(page.getByRole('button', { name: 'Open folder platform/' })).toBeVisible();
   const response = await page.request.post('/v1/auth/token/revoke', {
     headers: { 'X-Vault-Token': vaultToken! },
     data: { token },
@@ -78,16 +87,14 @@ test('rejects invalid tokens and expires active or restored revoked sessions', a
   );
   await expect(page.getByRole('heading', { name: 'Application secrets' })).toHaveCount(0);
 
-  await login(page, revocableVaultToken);
-  await revokeToken(page, revocableVaultToken!);
+  await loginAndRevokeToken(page, revocableVaultToken!);
   await page.getByRole('button', { name: 'Refresh directory' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('alert')).toContainText(
     'Your Vault session expired. Sign in again.',
   );
 
-  await login(page, restoredRevocableVaultToken);
-  await revokeToken(page, restoredRevocableVaultToken!);
+  await loginAndRevokeToken(page, restoredRevocableVaultToken!);
   await page.reload();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('alert')).toContainText(
