@@ -56,9 +56,9 @@ export default function HomePage() {
           <MountsCard mountsState={shell.mountsState} refreshMounts={shell.refreshMounts} manageMount={shell.manageMount} />
           {shell.engines ? <EnginesCard engines={shell.engines} onEnableEngine={shell.onEnableEngine} error={shell.enginesError} refresh={shell.refreshEngines} />
             : shell.refreshEngines && <ContentSkeleton label="Discovering secrets engines" variant="list" compact />}
-          {vault.accessControlPermission.state !== 'denied' ? <AccessCenterCard /> : (
+          {vault.accessControlPermission.state !== 'denied' ? <AccessCenterCard /> : shell.appRoleMounts?.length ? (
             <Link className="text-sm text-primary-700 underline" to="/access-control/service-accounts">Service accounts</Link>
-          )}
+          ) : null}
         </div>
       </div>
     </main>

@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 import { vaultQueryKeys } from '@/application/query/vault-query-keys';
 import { useSessionExpiryFromErrors } from '@/application/vault/access-lifecycle/lifecycle-queries';
 import { useVaultSession } from '@/application/vault/VaultSessionContext';
-import type { EnableEngineInput, SecretEngine, TuneEngineInput } from '@/domain/engines/engines';
+import type { EnableEngineInput, MountDiscovery, SecretEngine, TuneEngineInput } from '@/domain/engines/engines';
 import { normalizeVaultError, VaultError } from '@/domain/vault/errors';
 import { resolvePermission } from '@/application/vault/capability-permissions';
 import { useEnginesGateways } from './EnginesGatewayContext';
@@ -17,12 +17,14 @@ export const engineQueryKeys = {
 };
 
 /** Every secrets engine the token can see, including KV mounts. */
-export function useSecretEngines() {
+export function useMountDiscovery() {
   const { engines } = useEnginesGateways();
   const vault = useVaultSession();
   const query = useQuery({
     queryKey: engineQueryKeys.all(),
-    queryFn: ({ signal }) => engines.listEngines(vault.session!, signal),
+    queryFn: async ({ signal }) => engines.discoverMounts
+      ? engines.discoverMounts(vault.session!, signal)
+      : { engines: await engines.listEngines(vault.session!, signal), appRoleMounts: [] },
     enabled: Boolean(vault.session),
   });
   useSessionExpiryFromErrors(vault.expireSession, query.error);
@@ -78,8 +80,12 @@ export function useDisableEngine(target: EngineRemovalTarget, enabled = true) {
   const { engines } = useEnginesGateways();
   const vault = useVaultSession();
   const { session, queryCapabilities, expireSession } = vault;
-  const latestSession = useRef(session);
-  latestSession.current = session;
+  const currentCheck = useRef<AbortController | undefined>(undefined);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    currentCheck.current = controller;
+    return () => controller.abort();
+  }, [enabled, session?.serverUrl, session?.token, target.path, target.accessor, target.kind]);
   const queryClient = useQueryClient();
   const invalidate = useInvalidateEngines();
   const { path, accessor, kind } = target;
@@ -102,15 +108,18 @@ export function useDisableEngine(target: EngineRemovalTarget, enabled = true) {
   });
   useSessionExpiryFromErrors(expireSession, permission.error);
   const mutation = useMutation({
+    // Never enqueue a destructive request for automatic replay after reconnect.
+    networkMode: 'always',
+    retry: false,
     mutationFn: async () => {
-      if (!session) throw new VaultError('session-expired');
-      const decision = await loadPermission();
+      const signal = currentCheck.current?.signal;
+      if (!session || !enabled || !signal || signal.aborted) throw new VaultError('aborted');
+      const decision = await loadPermission(signal);
+      signal.throwIfAborted();
       if (decision.state === 'denied') throw new VaultError('authorization');
-      const mount = (await engines.listEngines(session)).find((item) => item.path === path);
+      const mount = (await engines.listEngines(session, signal)).find((item) => item.path === path);
       if (!accessor || mount?.accessor !== accessor || mount.kind !== kind) throw new VaultError('conflict');
-      if (latestSession.current?.serverUrl !== session.serverUrl || latestSession.current.token !== session.token) {
-        throw new VaultError('session-expired');
-      }
+      signal.throwIfAborted();
       try {
         await engines.disableEngine(session, path);
       } catch (cause) {
@@ -126,6 +135,8 @@ export function useDisableEngine(target: EngineRemovalTarget, enabled = true) {
       };
       await queryClient.cancelQueries(scoped);
       queryClient.removeQueries(scoped);
+      queryClient.setQueryData<MountDiscovery>(engineQueryKeys.all(), (data) =>
+        data && { ...data, engines: data.engines.filter((item) => item.accessor !== accessor || item.path !== path) });
       await invalidate();
     },
   });

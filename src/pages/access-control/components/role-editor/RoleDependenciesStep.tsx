@@ -17,8 +17,8 @@ export default function RoleDependenciesStep({
           Dependencies
         </h2>
         <p className="mt-1 max-w-2xl text-xs leading-5 text-foreground-500">
-          Role edits are live on the next request for every direct user, Identity entity, and
-          group that references this policy.
+          Role edits apply on the next request for users, Identity entities, groups and service accounts
+          that reference this policy.
         </p>
       </div>
 
@@ -34,6 +34,7 @@ export default function RoleDependenciesStep({
       <div className="grid gap-4 lg:grid-cols-2">
         {[
           { title: 'Users and entities', values: users, icon: 'ri-user-line' },
+          { title: 'Service accounts', values: snapshot.dependencies.filter(({ kind }) => kind === 'service-account'), icon: 'ri-robot-line' },
           { title: 'Identity groups', values: groups, icon: 'ri-group-line' },
         ].map((section) => (
           <section key={section.title} className="rounded-lg border border-background-300 bg-background-50">

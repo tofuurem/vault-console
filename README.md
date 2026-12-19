@@ -1,7 +1,7 @@
 # Vault Console
 
 Self-hosted веб-интерфейс для HashiCorp Vault Community: работа с KV v2 и
-визуальное управление доступом через `userpass`.
+визуальное управление доступом пользователей `userpass` и сервисных учёток AppRole.
 
 ## Содержание
 
@@ -25,7 +25,7 @@ Self-hosted веб-интерфейс для HashiCorp Vault Community: рабо
   роли, подпись ключей с разбором сертификата, OTP). Остальные engines
   открываются в универсальном браузере путей.
 - **Управление доступом:** пользователи `userpass`, Identity groups,
-  визуальные роли и ACL policies с Review перед применением. Service accounts управляет AppRole, выпуском и отзывом Secret ID.
+  визуальные роли и ACL policies с Review перед применением. В Service accounts можно создать AppRole, выдать и отозвать отдельные Secret ID.
 - **Рабочий интерфейс:** нативный autofill для `userpass`, настраиваемый
   Inspector, Command palette, избранное, недавние пути и светлая/тёмная тема.
 - **Обзор и навигация:** страница Overview, сортируемая таблица с Updated,
@@ -49,7 +49,7 @@ Self-hosted веб-интерфейс для HashiCorp Vault Community: рабо
 ## Поддерживаемый scope
 
 Проект ориентирован на self-hosted Vault Community: KV v2, Database, Transit,
-PKI, SSH и `userpass`. Облачные secrets engines (AWS, Azure, GCP и другие)
+PKI, SSH, `userpass` и AppRole. Облачные secrets engines (AWS, Azure, GCP и другие)
 доступны только через универсальный браузер путей; OIDC и аналитика аудита
 пока не поддерживаются.
 
@@ -93,6 +93,8 @@ zot.rabbit666.dev/vault-console:0.10.0@sha256:8fb32e84542061ef8b6be365d92a58f694
   полный шаблон прав оператора, который необходимо сузить под окружение.
 - [Daily KV policy example](deploy/vault-console-kv-daily-policy.hcl.example) —
   точные KV v2 paths для ежедневного чтения, записи и lifecycle-операций.
+- [AppRole policy example](deploy/vault-console-approle-policy.hcl.example) —
+  права на управление одной сервисной учёткой и выдачу Secret ID.
 - [Engines policy example](deploy/vault-console-engines-policy.hcl.example) —
   права для рабочих пространств Database, Transit, PKI и SSH.
 

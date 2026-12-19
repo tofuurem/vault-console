@@ -16,6 +16,7 @@ import { engineRoute } from '@/router/engine-route';
 
 const ACCESS_COMMANDS = [
   ['users', 'Open users', 'ri-user-settings-line'],
+  ['service-accounts', 'Open service accounts', 'ri-robot-line'],
   ['groups', 'Open groups', 'ri-group-line'],
   ['roles', 'Open roles', 'ri-shield-check-line'],
   ['policies', 'Open Policy Explorer', 'ri-file-code-line'],

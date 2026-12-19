@@ -306,9 +306,11 @@ describe('PkiEnginePage roles', () => {
     await user.clear(within(dialog).getByLabelText('Max TTL'));
     await user.type(within(dialog).getByLabelText('Max TTL'), '720h');
     await user.type(within(dialog).getByLabelText('Allowed domains'), 'api.example.com');
+    await user.type(within(dialog).getByLabelText('CSR subject attribute OIDs'), '2.5.4.5, 2.5.4.9');
     await user.click(within(dialog).getByLabelText('Bare domains'));
     await user.click(within(dialog).getByRole('button', { name: 'Create role' }));
     await waitFor(() => expect(gateway.saveRole).toHaveBeenCalledWith(expect.anything(), MOUNT, 'api', expect.objectContaining({
+      extraNamesFromCsr: ['2.5.4.5', '2.5.4.9'],
       allowedDomains: ['api.example.com'], allowBareDomains: true, maxTtl: '720h', keyType: 'rsa', keyBits: 2048,
     }), 'create'));
     await waitFor(() => expect(location()).toHaveTextContent('/engines/pki/int/roles/api'));

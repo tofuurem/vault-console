@@ -107,7 +107,13 @@ export interface TuneEngineInput {
   readonly maxLeaseTtl?: string;
 }
 
+export interface MountDiscovery {
+  readonly engines: readonly SecretEngine[];
+  readonly appRoleMounts: readonly { readonly path: string; readonly accessor: string }[];
+}
+
 export interface SecretEnginesGateway {
+  discoverMounts?(session: VaultSession, signal?: AbortSignal): Promise<MountDiscovery>;
   listEngines(session: VaultSession, signal?: AbortSignal): Promise<readonly SecretEngine[]>;
   enableEngine(session: VaultSession, input: EnableEngineInput, signal?: AbortSignal): Promise<void>;
   readTune(session: VaultSession, path: string, signal?: AbortSignal): Promise<EngineTune>;

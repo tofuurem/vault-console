@@ -120,7 +120,7 @@ export async function loadRoleLifecycleSnapshot(
       ),
     )
   ).flat();
-  const services = await mapWithConcurrency(
+  const services = !policyName ? [] : await mapWithConcurrency(
     authMounts.filter(({ type }) => type === 'approle'),
     4,
     async (mount) => {
@@ -129,7 +129,7 @@ export async function loadRoleLifecycleSnapshot(
         `AppRoles at auth/${mount.path} could not be fully listed.`,
         reasons,
       );
-      return assignments.filter((role) => policyName && role.policies.includes(policyName)).map((role): RoleDependency => ({
+      return assignments.filter((role) => role.policies.includes(policyName)).map((role): RoleDependency => ({
         kind: 'service-account', id: `${mount.path}/${role.name}`, name: role.name,
       }));
     },

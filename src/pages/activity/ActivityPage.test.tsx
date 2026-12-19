@@ -87,3 +87,19 @@ describe('ActivityPage', () => {
     expect(await screen.findByRole('heading', { name: 'You cannot view the activity log' })).toBeVisible();
   });
 });
+
+it('can page past empty scans and restart after rotation without reusing a stale cursor', async () => {
+  const user = userEvent.setup();
+  const events = vi.fn<AuditGateway['events']>()
+    .mockResolvedValueOnce({ ...page([]), nextCursor: '1-2:300:200' })
+    .mockRejectedValueOnce(new VaultError('conflict', { status: 409 }))
+    .mockResolvedValueOnce(page(['after/rotation'], true));
+  renderPage({ status: async () => ({ available: true, sizeBytes: 300 }), events });
+  expect(await screen.findByText(/No matches yet/)).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Load older activity' }));
+  expect((await screen.findByRole('alert'))).toHaveTextContent('audit log changed');
+  expect(screen.queryByRole('button', { name: 'Load older activity' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Refresh activity' }));
+  expect(await screen.findByText('after/rotation')).toBeVisible();
+  expect(events.mock.calls.map((call) => call[2])).toEqual([undefined, '1-2:300:200', undefined]);
+});

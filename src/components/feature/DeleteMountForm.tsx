@@ -36,14 +36,13 @@ export default function DeleteMountForm({ target, enabled, onDeleted, onPendingC
     }
   };
   return (
-    <section className="space-y-3 rounded-lg border border-danger-200 bg-danger-50/50 p-3">
+    <section className="space-y-3 [overflow-wrap:anywhere] rounded-lg border border-danger-200 bg-danger-50/50 p-3">
       <h4 className="text-sm font-semibold text-danger-700">{action}</h4>
       <p className="break-words text-xs leading-5 text-foreground-700">
         Vault permanently removes <span className="font-mono">{target.path}/</span> and its configuration.
         {kv ? ' This includes all keys, versions and metadata, even items you cannot see.' : ' Vault also revokes its leases.'}
         {' '}This action cannot be undone.
       </p>
-      {kv && <p className="text-xs text-foreground-700">Existing ACL policies may still refer to this path. Review them before reusing it.</p>}
       {permission.isPending && <p role="status" className="text-xs">Checking permissions…</p>}
       {denied && <p role="status" className="text-xs text-foreground-700">Delete requires permission on <code>sys/mounts/{target.path}</code>.</p>}
       {permission.data?.state === 'unknown' && <p className="text-xs">Permissions could not be verified. Vault will evaluate the request.</p>}
@@ -56,7 +55,7 @@ export default function DeleteMountForm({ target, enabled, onDeleted, onPendingC
               ? 'Vault is unavailable. Refresh the mount list and verify the result before trying again.'
               : describeVaultError(error)}
           </p>}
-          <Button type="submit" size="sm" variant="danger" loading={mutation.isPending} disabled={!canSubmit}>
+          <Button type="submit" size="sm" className="max-w-full !h-auto min-h-11 !whitespace-normal break-all py-2 sm:min-h-7" variant="danger" loading={mutation.isPending} disabled={!canSubmit}>
             {kv ? action : `Disable ${target.path}`}
           </Button>
         </form>

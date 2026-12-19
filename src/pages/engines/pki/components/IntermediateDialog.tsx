@@ -5,7 +5,7 @@ import {
   useSetSignedIntermediate,
   useSignIntermediate,
 } from '@/application/engines/pki/usePkiMutations';
-import { useSecretEngines } from '@/application/engines/useSecretEngines';
+import { useMountDiscovery } from '@/application/engines/useSecretEngines';
 import Button from '@/components/base/Button';
 import { Input, Textarea } from '@/components/base/Input';
 import Modal from '@/components/base/Modal';
@@ -45,8 +45,8 @@ function SignStep({ mount, csr, state, onChange, showErrors }: {
   readonly onChange: (patch: Partial<SignState>) => void;
   readonly showErrors: boolean;
 }) {
-  const engines = useSecretEngines();
-  const otherMounts = (engines.data ?? []).filter((engine) => engine.kind === 'pki' && engine.path !== mount);
+  const engines = useMountDiscovery();
+  const otherMounts = (engines.data?.engines ?? []).filter((engine) => engine.kind === 'pki' && engine.path !== mount);
   return (
     <div className="space-y-4">
       <PemBlock label="Certificate signing request" pem={csr.csr} filename={`${fileStem(mount)}-intermediate.csr`} />

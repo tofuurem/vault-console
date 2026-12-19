@@ -86,7 +86,7 @@ function ActivityContent() {
         <p className="py-10 text-center text-xs text-foreground-500">{events.hasNextPage ? 'No matches yet. Load older activity to keep searching.' : 'No requests match these filters.'}</p>
       )}
       {rows.length > 0 && <ActivityTable events={rows} />}
-      {events.hasNextPage && (
+      {events.hasNextPage && !events.error && (
         <div className="flex justify-center">
           <Button size="sm" loading={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>
             Load older activity

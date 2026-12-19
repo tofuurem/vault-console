@@ -7,6 +7,7 @@ import { useKvSearch } from '@/application/vault/search/KvSearchContext';
 import { useVaultSession } from '@/application/vault/VaultSessionContext';
 import type { KvV2Mount } from '@/domain/vault/contracts';
 import DeleteMountForm from './DeleteMountForm';
+import MountPolicyReview from './MountPolicyReview';
 import Modal from '@/components/base/Modal';
 
 export default function ManageKvMountDialog({ mount, onClose }: {
@@ -37,6 +38,7 @@ export default function ManageKvMountDialog({ mount, onClose }: {
           <div><dt className="font-semibold">Accessor</dt><dd>{mount.accessor}</dd></div>
           {mount.description && <div><dt className="font-semibold">Description</dt><dd>{mount.description}</dd></div>}
         </dl>
+        <MountPolicyReview mount={mount.path} />
         <DeleteMountForm target={{ ...mount, kind: 'kv-v2' }} enabled onDeleted={onDeleted}
           onPendingChange={(value) => { pending.current = value; }} />
       </div>

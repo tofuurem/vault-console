@@ -2,6 +2,7 @@ import {
   engineKind,
   type EnableEngineInput,
   type EngineTune,
+  type MountDiscovery,
   type SecretEngine,
   type SecretEnginesGateway,
   type TuneEngineInput,
@@ -50,13 +51,22 @@ export class VaultEnginesAdapter implements SecretEnginesGateway {
   }
 
   async listEngines(session: VaultSession, signal?: AbortSignal): Promise<readonly SecretEngine[]> {
+    return (await this.discoverMounts(session, signal)).engines;
+  }
+
+  async discoverMounts(session: VaultSession, signal?: AbortSignal): Promise<MountDiscovery> {
     const response = asObject(await this.client.request(session.serverUrl, 'sys/internal/ui/mounts', {
       token: session.token,
       signal,
     }));
     const data = asObject(response.data);
     const mounts = data.secret === undefined ? data : asObject(data.secret);
-    return Object.entries(mounts)
+    const appRoleMounts = Object.entries(asObject(data.auth ?? {})).flatMap(([key, value]) => {
+      const auth = asObject(value);
+      if (auth.type !== 'approle' || typeof auth.accessor !== 'string' || !auth.accessor) return [];
+      return [{ path: key.replace(/\/+$/, ''), accessor: auth.accessor }];
+    });
+    const engines = Object.entries(mounts)
       .flatMap(([path, value]) => {
         const mount = asObject(value);
         const type = asString(mount.type);
@@ -73,6 +83,7 @@ export class VaultEnginesAdapter implements SecretEnginesGateway {
         }];
       })
       .sort((left, right) => left.path.localeCompare(right.path));
+    return { engines, appRoleMounts };
   }
 
   async enableEngine(session: VaultSession, input: EnableEngineInput, signal?: AbortSignal): Promise<void> {
@@ -121,6 +132,7 @@ export class VaultEnginesAdapter implements SecretEnginesGateway {
   }
 
   async disableEngine(session: VaultSession, path: string, signal?: AbortSignal): Promise<void> {
+    if (path !== normalizeKvMountPath(path)) throw new VaultError('invalid-request');
     await this.client.request(session.serverUrl, `sys/mounts/${mountPath(path)}`, {
       method: 'DELETE',
       token: session.token,

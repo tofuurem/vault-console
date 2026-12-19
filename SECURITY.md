@@ -137,9 +137,16 @@ configuration endpoints, so the final read/update pair cannot be fully atomic.
 
 ## AppRole service accounts
 
-Role ID and wrapping tokens remain in the active credential panel. Secret ID
-issuance uses Vault response wrapping with a five-minute delivery window. A
-Secret ID has its own lifetime and use limit. Revoking an issuance by accessor
+The console checks the selected AppRole auth mount's type, path and accessor
+before issuing or revoking a Secret ID, saving a role or deleting one. It
+rereads the editable role settings before saving or deleting. These checks
+are separate from the write. Avoid concurrent changes to the same role.
+
+Role ID and wrapping tokens remain in the active credential panel. The
+console masks revealed credentials and YAML again after eight seconds or
+when the tab is hidden. Secret ID issuance uses response wrapping with a
+five-minute TTL. The panel clears the wrapping token at the shorter of this
+window and the requested Secret ID lifetime. A Secret ID has its own use limit. Revoking an issuance by accessor
 blocks future logins with that Secret ID. Previously issued tokens follow their
 own Vault lifetime and revocation rules. Recipient labels appear in Vault audit
 metadata. Use labels such as instance names.

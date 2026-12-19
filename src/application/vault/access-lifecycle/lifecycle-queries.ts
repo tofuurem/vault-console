@@ -76,8 +76,8 @@ export function useSessionExpiryFromErrors(
   onSessionExpired: (() => void) | undefined,
   ...errors: readonly unknown[]
 ): void {
-  const cause = errors.find((error) => error !== null && error !== undefined);
+  const expired = errors.some((error) => error && normalizeVaultError(error).code === 'session-expired');
   useEffect(() => {
-    if (cause && normalizeVaultError(cause).code === 'session-expired') onSessionExpired?.();
-  }, [cause, onSessionExpired]);
+    if (expired) onSessionExpired?.();
+  }, [expired, onSessionExpired]);
 }

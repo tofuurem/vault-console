@@ -51,17 +51,17 @@ export default function Modal({
         aria-labelledby={title ? titleId : undefined}
         aria-label={title ? undefined : (ariaLabel ?? 'Dialog')}
         tabIndex={-1}
-        className={`relative mx-3 max-h-[calc(100dvh-24px)] w-full ${widths[width]} overflow-hidden rounded-lg border border-background-300 bg-background-50 shadow-sm sm:mx-4 sm:max-h-[85vh] ${open ? 'modal-content-enter' : ''}`}
+        className={`relative mx-3 flex min-w-0 flex-col max-h-[calc(100dvh-24px)] w-full ${widths[width]} overflow-hidden rounded-lg border border-background-300 bg-background-50 shadow-sm sm:mx-4 sm:max-h-[85vh] ${open ? 'modal-content-enter' : ''}`}
       >
         {title && (
-          <div className="flex items-center justify-between px-4 py-3 border-b border-background-200">
+          <div className="flex shrink-0 items-center justify-between px-4 py-3 border-b border-background-200">
             <h3 id={titleId} className="text-sm font-semibold text-foreground-900">{title}</h3>
             <button type="button" aria-label="Close dialog" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-md text-foreground-400 hover:bg-background-100 hover:text-foreground-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:h-7 sm:w-7">
               <i className="ri-close-line" aria-hidden="true" />
             </button>
           </div>
         )}
-        <div className="max-h-[calc(100dvh-72px)] overflow-y-auto sm:max-h-[calc(85vh-48px)]">{children}</div>
+        <div className="min-h-0 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

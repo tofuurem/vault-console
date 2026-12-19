@@ -150,9 +150,7 @@ function AuthenticatedWorkspace() {
     refreshMounts,
     manageMount,
     engines: engineNavigation.loaded ? engineNavigation.engines : undefined,
-    enginesError: engineNavigation.error,
-    refreshEngines: engineNavigation.refresh,
-    onEnableEngine: engineNavigation.openEnable,
+    ...engineNavigation.shellActions,
   };
 
   const sidebarNavigation = {

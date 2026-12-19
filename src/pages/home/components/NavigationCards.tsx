@@ -113,7 +113,7 @@ export function AccessCenterCard() {
   return (
     <HomeCard title="Access Center" icon="ri-shield-user-line">
       <p className="text-xs leading-5 text-foreground-600">
-        Manage userpass users, groups, roles and policies. Every change is reviewed before it is applied.
+        Manage userpass users, service accounts, groups, roles and policies. Every change is reviewed before it is applied.
       </p>
       <Link
         to="/access-control/users"

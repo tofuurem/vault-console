@@ -9,6 +9,7 @@ export function useAppRolePermissions(mount: string, name: string) {
   const base = `auth/${mount}/role/${name}`;
   const paths = {
     edit: base,
+    lookup: `${base}/secret-id-accessor/lookup`,
     roleId: `${base}/role-id`,
     issue: `${base}/secret-id`,
     revoke: `${base}/secret-id-accessor/destroy`,
@@ -20,9 +21,13 @@ export function useAppRolePermissions(mount: string, name: string) {
     retry: false,
   });
   useSessionExpiryFromErrors(vault.expireSession, query.error);
-  const forPath = (path: string, capability: 'update' | 'delete' | 'read') =>
+  const forPath = (path: string, capability: 'update' | 'delete' | 'read' | 'list') =>
     resolvePermission(query.data ?? {}, query.isSuccess ? 'ready' : 'unavailable', path, capability);
   return {
+    pending: query.isPending,
+    read: forPath(base, 'read').state !== 'denied',
+    list: forPath(paths.issue, 'list').state !== 'denied',
+    lookup: forPath(paths.lookup, 'update').state !== 'denied',
     edit: forPath(paths.edit, 'update').state !== 'denied',
     delete: forPath(paths.edit, 'delete').state !== 'denied',
     roleId: forPath(paths.roleId, 'read').state !== 'denied',

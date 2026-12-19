@@ -193,3 +193,28 @@ describe('managed role lifecycle use cases', () => {
     ]);
   });
 });
+
+describe('service account policy dependencies', () => {
+  const auth = { type: 'approle', path: 'team/ci', accessor: 'auth_1', description: '' };
+  it('blocks deleting a policy referenced only by a service account', async () => {
+    const api = vaultAccessControlGatewayMock({
+      readPolicy: async () => managedPolicy,
+      listAuthMounts: async () => [auth],
+      listAppRoleAssignments: async () => [{ name: 'build', policies: [roleName], noDefaultPolicy: true }],
+    });
+    const snapshot = await loadRoleLifecycleSnapshot(api, session, roleName);
+    expect(snapshot.dependencies).toEqual([{ kind: 'service-account', id: 'team/ci/build', name: 'build' }]);
+    expect(() => buildDeleteRolePlan(snapshot)).toThrow(/service accounts/);
+  });
+
+  it('does not treat hidden AppRoles as an empty list', async () => {
+    const api = vaultAccessControlGatewayMock({
+      readPolicy: async () => managedPolicy,
+      listAuthMounts: async () => [auth],
+      listAppRoleAssignments: async () => { throw new VaultError('authorization'); },
+    });
+    const snapshot = await loadRoleLifecycleSnapshot(api, session, roleName);
+    expect(snapshot.visibility.complete).toBe(false);
+    expect(() => buildDeleteRolePlan(snapshot)).toThrow(/completely visible/);
+  });
+});

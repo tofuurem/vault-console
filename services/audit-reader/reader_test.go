@@ -172,3 +172,43 @@ func TestHideRoutineSkipsSuccessfulHousekeepingOnly(t *testing.T) {
 		t.Fatalf("unexpected routine filtering: %+v", page.Events)
 	}
 }
+
+func TestCursorResumesAfterMultiChunkEventAndRejectsRotatedFile(t *testing.T) {
+	at := time.Now().UTC()
+	long := strings.Repeat("x", 3*chunkSize)
+	path := writeLog(t, []string{
+		auditLine(at, "response", "read", "before", "alice", ""),
+		auditLine(at, "response", "read", long, "alice", ""),
+		auditLine(at, "response", "read", "after", "alice", ""),
+	})
+	reader := NewReader(path, 6*chunkSize)
+	page, err := reader.Search(Filter{}, 2)
+	if err != nil || len(page.Events) != 2 || page.Events[1].Path != long || page.NextCursor == "" {
+		t.Fatalf("multi-chunk record was lost: %v", err)
+	}
+	filter := Filter{Cursor: page.NextCursor}
+	older, err := reader.Search(filter, 2)
+	if err != nil || !older.Exhausted || len(older.Events) != 1 || older.Events[0].Path != "before" {
+		t.Fatalf("unexpected continuation: %v", err)
+	}
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Repeat("x", 6*chunkSize)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reader.Search(filter, 2); err != errStaleCursor {
+		t.Fatalf("cursor from rotated file returned %v", err)
+	}
+}
+
+func TestOverBudgetLineDoesNotLoop(t *testing.T) {
+	reader := NewReader(writeLog(t, []string{strings.Repeat("x", 4*chunkSize)}), 2*chunkSize)
+	first, err := reader.Search(Filter{}, 1)
+	if err != nil || first.NextCursor == "" {
+		t.Fatalf("expected cursor after final newline: %v", err)
+	}
+	if _, err := reader.Search(Filter{Cursor: first.NextCursor}, 1); err != errScanBudget {
+		t.Fatalf("expected scan budget error, got %v", err)
+	}
+}

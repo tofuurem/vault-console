@@ -16,12 +16,14 @@ export async function ensureAppRolePolicy(
   gateway: VaultAccessControlGateway,
   session: VaultSession,
   direct: Awaited<ReturnType<typeof planAppRoleDirectPolicy>>,
+  signal?: AbortSignal,
 ) {
   try {
-    const current = await gateway.readPolicy(session, direct.name);
+    const current = await gateway.readPolicy(session, direct.name, signal);
     if (current.policy.trim() !== direct.policy.trim()) throw new VaultError('conflict');
   } catch (cause) {
     if (normalizeVaultError(cause).code !== 'not-found') throw cause;
-    await gateway.writePolicy(session, { name: direct.name, policy: direct.policy });
+    signal?.throwIfAborted();
+    await gateway.writePolicy(session, { name: direct.name, policy: direct.policy }, signal);
   }
 }

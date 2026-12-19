@@ -1,6 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useTimedReveal } from '@/components/feature/useTimedReveal';
+import { useSessionExpiryFromErrors } from '@/application/vault/access-lifecycle/lifecycle-queries';
+import { appRoleKeys, useAppRoleGuard } from '@/application/vault/useAppRoleGuard';
+import type { useAppRolePermissions } from '@/application/vault/useAppRolePermissions';
+import { useEffect, useState, type FormEvent } from 'react';
 import { mapWithConcurrency } from '@/shared/async/map-with-concurrency';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import Button from '@/components/base/Button';
 import { Input } from '@/components/base/Input';
 import { useVaultSession } from '@/application/vault/VaultSessionContext';
@@ -14,7 +18,7 @@ function CopyCredential({ label, credential }: {
   readonly label: string;
   readonly credential: UnwrappedSecretValue | VaultWrappingToken;
 }) {
-  const [reveal, setReveal] = useState(false);
+  const { revealed: reveal, toggle } = useTimedReveal(credential);
   const [status, setStatus] = useState('');
   const copy = async () => {
     try {
@@ -28,7 +32,7 @@ function CopyCredential({ label, credential }: {
     <div className="space-y-2">
       <Input label={label} type={reveal ? 'text' : 'password'} value={credential.reveal()} autoComplete="off" data-1p-ignore readOnly monospace />
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => setReveal(!reveal)}>{reveal ? 'Hide' : 'Reveal'} {label}</Button>
+        <Button size="sm" onClick={toggle} aria-pressed={reveal}>{reveal ? 'Hide' : 'Reveal'} {label}</Button>
         <Button size="sm" onClick={() => void copy()}>Copy {label}</Button>
         <span className="text-xs" role="status">{status}</span>
       </div>
@@ -41,17 +45,17 @@ function CopyCredential({ label, credential }: {
 function Issuance({ accessor, details, onLookup, onRevoke, disabled }: {
   readonly accessor: string;
   readonly details?: AppRoleIssuance;
-  readonly onLookup: () => void;
+  readonly onLookup?: () => void;
   readonly onRevoke?: () => void;
   readonly disabled: boolean;
 }) {
   const [confirm, setConfirm] = useState(false);
   return (
-    <li className="space-y-2 border-t border-background-200 py-3 text-xs">
+    <li className="space-y-2 break-words border-t border-background-200 py-3 text-xs">
       <p className="break-all font-mono">{accessor}</p>
-      {details && <p>{details.recipient || 'Unlabelled'} · expires {details.expires || 'never'} · uses {details.uses || 'unlimited'}</p>}
+      {details && <p className="break-all">{details.recipient || 'Unlabelled'} · expires {details.expires || 'never'} · uses {details.uses || 'unlimited'}</p>}
       <div className="flex flex-wrap gap-2">
-        {!details && <Button size="sm" disabled={disabled} onClick={onLookup}>View issuance</Button>}
+        {!details && onLookup && <Button size="sm" disabled={disabled} onClick={onLookup}>View issuance</Button>}
         {onRevoke && <Button size="sm" disabled={disabled} variant={confirm ? 'danger' : 'ghost'} onClick={confirm ? onRevoke : () => setConfirm(true)}>
           {confirm ? 'Confirm revoke Secret ID' : 'Revoke Secret ID'}
         </Button>}
@@ -66,28 +70,41 @@ function finiteDefault(limit: number | undefined, fallback: number) {
   return limit ? Math.min(limit, fallback) : fallback;
 }
 
-export default function ServiceAccountCredentials({ session, mount, name, settings, permissions }: {
+export default function ServiceAccountCredentials({ session, mount, mountAccessor, name, settings, permissions }: {
+  readonly mountAccessor: string;
   readonly session: VaultSession;
   readonly mount: string;
   readonly name: string;
   readonly settings?: AppRoleSettings;
-  readonly permissions: { readonly roleId: boolean; readonly issue: boolean; readonly revoke: boolean };
+  readonly permissions: ReturnType<typeof useAppRolePermissions>;
 }) {
   const appRoleGateway = useAppRoleGateway();
+  const { verifyMount } = useAppRoleGuard(session, mount, mountAccessor);
   const { expireSession } = useVaultSession();
   const [roleId, setRoleId] = useState<UnwrappedSecretValue>();
-  const [wrapped, setWrapped] = useState<VaultWrappingToken>();
-  const [recipientFilter, setRecipientFilter] = useState('');
-  const [expiryFilter, setExpiryFilter] = useState('any');
-  const [details, setDetails] = useState<Readonly<Record<string, AppRoleIssuance>>>({});
+  const [wrapped, setWrapped] = useState<{ token: VaultWrappingToken; seconds: number }>();
+  useEffect(() => {
+    if (!wrapped) return;
+    const timer = window.setTimeout(() => {
+      setWrapped(undefined);
+      setError('The delivery window has expired. Check the issuance before issuing another Secret ID.');
+    }, wrapped.seconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, [wrapped]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const accessors = useQuery({
-    queryKey: ['vault', 'approle-secret-id-accessors', mount, name],
+    queryKey: appRoleKeys.issuances(mount, name),
+    enabled: permissions.list,
+    staleTime: 0,
     queryFn: ({ signal }) => appRoleGateway.listSecretIds(session, mount, name, signal),
     retry: false,
   });
 
+  useSessionExpiryFromErrors(expireSession, accessors.error);
+  const refreshIssuances = async () => {
+    if (permissions.list) await accessors.refetch();
+  };
   const execute = async (action: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -103,19 +120,27 @@ export default function ServiceAccountCredentials({ session, mount, name, settin
     }
   };
 
-  const loadDetails = () => void execute(async () => {
-    const all = await mapWithConcurrency(accessors.data ?? [], 4, async (accessor) =>
-      [accessor, await appRoleGateway.readSecretId(session, mount, name, accessor)] as const);
-    setDetails(Object.fromEntries(all));
-  });
-  const issuances = filterIssuances(accessors.data ?? [], details, recipientFilter, expiryFilter);
-
+  const requiresSecret = settings?.bind_secret_id !== false;
   const issue = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
+    const recipient = String(fields.get('recipient') ?? '').trim();
+    if (!recipient) {
+      setError('Enter a recipient label.');
+      return;
+    }
     void execute(async () => {
-      setWrapped(await appRoleGateway.issue(session, mount, name, String(fields.get('recipient')).trim(), Number(fields.get('ttl')), Number(fields.get('uses'))));
-      await accessors.refetch();
+      const signal = await verifyMount();
+      signal.throwIfAborted();
+      const ttl = Number(fields.get('ttl'));
+      const token = await appRoleGateway.issue(session, mount, name, recipient, ttl, Number(fields.get('uses'))).catch((cause: unknown) => {
+        const code = normalizeVaultError(cause).code;
+        if (code !== 'unavailable' && code !== 'invalid-response') throw cause;
+        setError('Issuance could not be confirmed. Check the recipient label in issued Secret IDs or contact the operator before trying again.');
+        return undefined;
+      });
+      if (token) setWrapped({ token, seconds: Math.min(ttl, 300) });
+      await refreshIssuances();
     });
   };
   return (
@@ -124,15 +149,18 @@ export default function ServiceAccountCredentials({ session, mount, name, settin
       {permissions.roleId && (roleId ? <CopyCredential label="Role ID" credential={roleId} /> : (
         <Button disabled={busy} onClick={() => void execute(async () => setRoleId(await appRoleGateway.roleId(session, mount, name)))}>Get Role ID</Button>
       ))}
-      {permissions.issue && (wrapped ? (
+      {!requiresSecret && (
+        <p role="status" className="text-xs text-warning-800">This AppRole allows login without a Secret ID. Treat the Role ID as a credential.</p>
+      )}
+      {permissions.issue && requiresSecret && (wrapped ? (
         <div className="space-y-3 rounded-lg border border-warning-200 bg-warning-50 p-3 text-xs">
-          <p>The wrapping token can be opened once within five minutes. Send it separately from the Role ID. The recipient can open it in /unwrap or configure Vault Agent with the expected issuance path.</p>
+          <p>Use this one-time wrapping token within {wrapped.seconds} seconds of issuance. Send it separately from the Role ID. The recipient can open it in /unwrap or configure Vault Agent with the expected issuance path.</p>
           <p className="break-all">Expected issuance path · <code>auth/{mount}/role/{name}/secret-id</code></p>
-          <CopyCredential label="Wrapping token" credential={wrapped} />
+          <CopyCredential label="Wrapping token" credential={wrapped.token} />
           <Button onClick={() => setWrapped(undefined)}>Clear wrapping token</Button>
         </div>
       ) : (
-        <form className="space-y-3" onSubmit={issue}>
+        <form key={settings?.secret_id_ttl} className="space-y-3" onSubmit={issue}>
           <Input name="recipient" label="Recipient label" hint="Vault records this label in its audit log. Use an instance name." required maxLength={80} />
           <div className="grid gap-3 sm:grid-cols-2">
             <Input name="ttl" label="Secret ID lifetime (seconds)" type="number" min={1} max={settings?.secret_id_ttl || undefined} defaultValue={finiteDefault(settings?.secret_id_ttl, 3600)} required />
@@ -143,7 +171,7 @@ export default function ServiceAccountCredentials({ session, mount, name, settin
         </form>
       ))}
       {error && <p role="alert" className="text-xs text-danger-700">{error}</p>}
-      <details className="text-xs">
+      {requiresSecret && <details className="text-xs">
         <summary>Vault Agent configuration</summary>
         <pre className="mt-2 overflow-auto rounded bg-background-100 p-2">{`auto_auth {
   method "approle" {
@@ -155,29 +183,10 @@ export default function ServiceAccountCredentials({ session, mount, name, settin
     }
   }
 }`}</pre>
-      </details>
-      <h3 className="text-sm font-semibold">Issued Secret IDs</h3>
-      {accessors.isPending && <p role="status" className="text-xs">Loading issuances…</p>}
-      {accessors.error && <p role="alert" className="text-xs">{describeVaultError(normalizeVaultError(accessors.error))}</p>}
-      {accessors.data?.length === 0 && <p className="text-xs">No active Secret IDs were returned.</p>}
-      {Boolean(accessors.data?.length) && (
-        <IssuanceFilters recipient={recipientFilter} expiry={expiryFilter} onRecipient={setRecipientFilter}
-          onExpiry={setExpiryFilter} loadDetails={loadDetails} disabled={busy} />
-      )}
-      <ul>
-        {issuances.map((accessor) => (
-          <Issuance key={accessor} accessor={accessor} details={details[accessor]} disabled={busy}
-            onLookup={() => void execute(async () => {
-              const entry = await appRoleGateway.readSecretId(session, mount, name, accessor);
-              setDetails((current) => ({ ...current, [accessor]: entry }));
-            })}
-            onRevoke={permissions.revoke ? () => void execute(async () => {
-              await appRoleGateway.revoke(session, mount, name, accessor);
-              await accessors.refetch();
-            }) : undefined}
-          />
-        ))}
-      </ul>
+      </details>}
+      {permissions.list ? <Issuances session={session} mount={mount} name={name} permissions={permissions}
+        busy={busy} execute={execute} verifyMount={verifyMount} accessors={accessors} refreshIssuances={refreshIssuances} />
+        : <p className="text-xs">Your token cannot list issued Secret IDs.</p>}
     </section>
   );
 }
@@ -185,13 +194,16 @@ export default function ServiceAccountCredentials({ session, mount, name, settin
 
 function filterIssuances(accessors: readonly string[], details: Readonly<Record<string, AppRoleIssuance>>, recipient: string, expiry: string) {
   const search = recipient.trim().toLowerCase();
-  const tomorrow = Date.now() + 86_400_000;
+  const now = Date.now();
+  const tomorrow = now + 86_400_000;
   return accessors.filter((accessor) => {
     const metadata = details[accessor];
     if (search && !metadata?.recipient.toLowerCase().includes(search)) return false;
     if (expiry === 'any') return true;
     if (!metadata) return false;
-    return expiry === 'day' ? Date.parse(metadata.expires) <= tomorrow : !metadata.expires || metadata.expires.startsWith('0001-');
+    if (!metadata.expires || metadata.expires.startsWith('0001-')) return expiry === 'never';
+    const end = Date.parse(metadata.expires);
+    return expiry === 'day' && end > now && end <= tomorrow;
   });
 }
 
@@ -220,5 +232,73 @@ function IssuanceFilters({ recipient, expiry, onRecipient, onExpiry, loadDetails
         <Button size="sm" disabled={disabled} onClick={loadDetails}>Load issuance details</Button>
       </div>
     </details>
+  );
+}
+
+function Issuances({ session, mount, name, permissions, busy, execute, verifyMount, accessors, refreshIssuances }: {
+  readonly session: VaultSession;
+  readonly mount: string;
+  readonly name: string;
+  readonly permissions: ReturnType<typeof useAppRolePermissions>;
+  readonly busy: boolean;
+  readonly execute: (action: () => Promise<void>) => Promise<void>;
+  readonly verifyMount: () => Promise<AbortSignal>;
+  readonly accessors: UseQueryResult<readonly string[]>;
+  readonly refreshIssuances: () => Promise<void>;
+}) {
+  const appRoleGateway = useAppRoleGateway();
+  const [recipientFilter, setRecipientFilter] = useState('');
+  const [expiryFilter, setExpiryFilter] = useState('any');
+  const [details, setDetails] = useState<Readonly<Record<string, AppRoleIssuance>>>({});
+  const loadDetails = () => void execute(async () => {
+    const all = await mapWithConcurrency(accessors.data ?? [], 4, async (accessor) => {
+      try {
+        return [accessor, await appRoleGateway.readSecretId(session, mount, name, accessor)] as const;
+      } catch (cause) {
+        if (normalizeVaultError(cause).code !== 'not-found') throw cause;
+        return undefined;
+      }
+    });
+    setDetails(Object.fromEntries(all.filter((entry) => entry !== undefined)));
+    if (all.includes(undefined)) await refreshIssuances();
+  });
+  const issuances = filterIssuances(accessors.data ?? [], details, recipientFilter, expiryFilter);
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Issued Secret IDs</h3>
+        <Button size="sm" disabled={busy || accessors.isFetching} onClick={() => {
+          setDetails({});
+          void refreshIssuances();
+        }}>Refresh issuances</Button>
+      </div>
+      {accessors.isPending && <p role="status" className="text-xs">Loading issuances…</p>}
+      {accessors.error && <p role="alert" className="text-xs">{describeVaultError(normalizeVaultError(accessors.error))}</p>}
+      {accessors.data?.length === 0 && <p className="text-xs">No active Secret IDs were returned.</p>}
+      {permissions.lookup && Boolean(accessors.data?.length) && (
+        <IssuanceFilters recipient={recipientFilter} expiry={expiryFilter} onRecipient={setRecipientFilter}
+          onExpiry={setExpiryFilter} loadDetails={loadDetails} disabled={busy} />
+      )}
+      {Boolean(accessors.data?.length) && !issuances.length && (
+        <p role="status" className="text-xs">No matching issuances in the loaded details. Load issuance details to refresh the results.</p>
+      )}
+      <ul>
+        {issuances.map((accessor) => (
+          <Issuance key={accessor} accessor={accessor} details={details[accessor]} disabled={busy}
+            onLookup={permissions.lookup ? () => void execute(async () => {
+              const entry = await appRoleGateway.readSecretId(session, mount, name, accessor);
+              setDetails((current) => ({ ...current, [accessor]: entry }));
+            }) : undefined}
+            onRevoke={permissions.revoke ? () => void execute(async () => {
+              const signal = await verifyMount();
+              signal.throwIfAborted();
+              await appRoleGateway.revoke(session, mount, name, accessor);
+              await refreshIssuances();
+            }) : undefined}
+          />
+        ))}
+      </ul>
+    </>
   );
 }

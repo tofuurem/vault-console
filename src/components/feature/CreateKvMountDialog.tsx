@@ -9,6 +9,7 @@ import {
   useKvMountCreationPermission,
 } from '@/application/vault/useCreateKvMount';
 import Button from '@/components/base/Button';
+import MountPolicyReview from './MountPolicyReview';
 import { Input, Textarea } from '@/components/base/Input';
 import Modal from '@/components/base/Modal';
 import { normalizeVaultError } from '@/domain/vault/errors';
@@ -114,6 +115,7 @@ export default function CreateKvMountDialog({
   "description": ${JSON.stringify(description.trim())},
   "options": { "version": "2" }
 }`}</pre>
+              <div className="mt-3"><MountPolicyReview mount={normalizedPath} /></div>
             </div>
           )}
 

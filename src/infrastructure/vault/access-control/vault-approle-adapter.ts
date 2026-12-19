@@ -33,6 +33,16 @@ export class VaultAppRoleAdapter implements AppRoleGateway {
     }
   }
 
+  async verifyMount(session: VaultSession, mount: string, accessor: string, signal?: AbortSignal) {
+    if (!accessor || kvMountPathError(mount)) throw new VaultError('invalid-request');
+    const path = 'sys/internal/ui/mounts/auth/' + encodeVaultPath(mount);
+    const result = asObject(await this.request(session, path, { signal }));
+    const data = asObject(result.data);
+    if (data.type !== 'approle' || data.path !== mount + '/' || data.accessor !== accessor) {
+      throw new VaultError('conflict');
+    }
+  }
+
   listRoles(session: VaultSession, mount: string, signal?: AbortSignal) {
     if (kvMountPathError(mount)) throw new VaultError('invalid-request');
     return this.list(session, `auth/${encodeVaultPath(mount)}/role`, signal);
@@ -96,7 +106,7 @@ export class VaultAppRoleAdapter implements AppRoleGateway {
     return {
       recipient: typeof data.metadata === 'object' && data.metadata !== null
         ? String(asObject(data.metadata).recipient ?? '') : '',
-      expires: asString(data.expiration_time),
+      expires: asString(data.expiration_time).replace(/^0001-.*/, ''),
       uses: asNumber(data.secret_id_num_uses),
     };
   }

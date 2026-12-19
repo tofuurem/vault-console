@@ -91,13 +91,13 @@ export default function CustomAccessTarget({
               aria-label="KV mount"
               value={mount}
               onChange={(event) => setMount(event.target.value)}
-              className="h-11 rounded-md border border-background-300 bg-background-50 px-2.5 font-mono text-xs text-foreground-900 focus:border-primary-400 focus:outline-none focus:ring-1 focus:ring-primary-400/30 sm:h-8"
+              className="h-11 min-w-0 max-w-full rounded-md border border-background-300 bg-background-50 px-2.5 font-mono text-xs text-foreground-900 focus:border-primary-400 focus:outline-none focus:ring-1 focus:ring-primary-400/30 sm:h-8"
             >
               {mounts.map((candidate) => <option key={candidate.mount} value={candidate.mount}>{candidate.mount}</option>)}
             </select>
             {showErrors && mountError && <span className="text-xs text-danger-500">{mountError}</span>}
           </label>
-          <div className="min-w-[12rem] flex-[3_1_12rem]">
+          <div className="min-w-0 flex-[3_1_12rem]">
             <Input
               label="Logical path"
               value={path}
@@ -113,7 +113,7 @@ export default function CustomAccessTarget({
               aria-label="Target type"
               value={target}
               onChange={(event) => setTarget(event.target.value as KvAccessTarget)}
-              className="h-11 rounded-md border border-background-300 bg-background-50 px-2.5 text-xs text-foreground-900 focus:border-primary-400 focus:outline-none focus:ring-1 focus:ring-primary-400/30 sm:h-8"
+              className="h-11 min-w-0 max-w-full rounded-md border border-background-300 bg-background-50 px-2.5 text-xs text-foreground-900 focus:border-primary-400 focus:outline-none focus:ring-1 focus:ring-primary-400/30 sm:h-8"
             >
               <option value="folder">Folder / prefix</option>
               <option value="secret">Single secret</option>
@@ -125,7 +125,7 @@ export default function CustomAccessTarget({
               aria-label="Access level"
               value={level}
               onChange={(event) => setLevel(event.target.value as Exclude<KvPermissionLevel, 'inherited'>)}
-              className="h-11 rounded-md border border-background-300 bg-background-50 px-2.5 text-xs text-foreground-900 focus:border-primary-400 focus:outline-none focus:ring-1 focus:ring-primary-400/30 sm:h-8"
+              className="h-11 min-w-0 max-w-full rounded-md border border-background-300 bg-background-50 px-2.5 text-xs text-foreground-900 focus:border-primary-400 focus:outline-none focus:ring-1 focus:ring-primary-400/30 sm:h-8"
             >
               {LEVELS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>

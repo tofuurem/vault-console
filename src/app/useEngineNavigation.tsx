@@ -5,7 +5,7 @@ import { useEnginesGateways } from '@/application/engines/EnginesGatewayContext'
 import { normalizeVaultError } from '@/domain/vault/errors';
 import type { KvV2Mount } from '@/domain/vault/contracts';
 import type { VaultQueryState } from '@/application/vault/useKvExplorerData';
-import { useSecretEngines } from '@/application/engines/useSecretEngines';
+import { useMountDiscovery } from '@/application/engines/useSecretEngines';
 import EnableEngineDialog from '@/components/feature/EnableEngineDialog';
 import { engineRoute, resolveEngineRoute } from '@/router/engine-route';
 import { explorerRoute } from '@/router/explorer-route';
@@ -17,9 +17,9 @@ export function useEngineNavigation() {
   const location = useLocation();
   const navigate = useNavigate();
   const [enableOpen, setEnableOpen] = useState(false);
-  const query = useSecretEngines();
+  const query = useMountDiscovery();
   const { sharedMountDiscovery } = useEnginesGateways();
-  const allEngines = query.data ?? NO_ENGINES;
+  const allEngines = query.data?.engines ?? NO_ENGINES;
   const engines = useMemo(() => allEngines.filter((engine) => engine.kind !== 'kv-v2'), [allEngines]);
   const mounts = useMemo(() => allEngines.filter((engine) => engine.kind === 'kv-v2').map((engine): KvV2Mount => ({
     path: engine.path, version: 2, accessor: engine.accessor, description: engine.description,
@@ -47,8 +47,12 @@ export function useEngineNavigation() {
   return {
     engines,
     loaded: !query.isPending,
-    error: query.error ? normalizeVaultError(query.error).message : undefined,
-    refresh,
+    shellActions: {
+      enginesError: query.error ? normalizeVaultError(query.error).message : undefined,
+      refreshEngines: refresh,
+      onEnableEngine: openEnable,
+      appRoleMounts: query.data?.appRoleMounts,
+    },
     sharedMounts: sharedMountDiscovery ? { state, refresh } : undefined,
     activeEngine,
     openEnable,

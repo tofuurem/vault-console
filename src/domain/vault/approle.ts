@@ -17,7 +17,12 @@ export interface AppRoleSettings {
   readonly token_bound_cidrs: readonly string[];
 }
 
+export function validAppRoleName(name: string): boolean {
+  return /^[a-z0-9][a-z0-9_.-]{0,127}$/i.test(name);
+}
+
 export interface AppRoleGateway {
+  verifyMount(session: VaultSession, mount: string, accessor: string, signal?: AbortSignal): Promise<void>;
   listRoles(session: VaultSession, mount: string, signal?: AbortSignal): Promise<readonly string[]>;
   readRole(session: VaultSession, mount: string, name: string, signal?: AbortSignal): Promise<AppRoleSettings>;
   saveRole(session: VaultSession, mount: string, name: string, settings: Partial<AppRoleSettings>): Promise<void>;

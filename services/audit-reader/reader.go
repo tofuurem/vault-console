@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -72,11 +73,12 @@ func (r *Reader) Search(filter Filter, limit int) (Page, error) {
 		size, offset = cursor.size, cursor.offset
 	}
 	start := offset
-	var carry []byte
+	var fragments [][]byte
+	var fragmentBytes int64
 	for offset > 0 {
 		remaining := r.maxScanBytes - page.ScannedBytes
 		if remaining == 0 {
-			boundary := offset + int64(len(carry))
+			boundary := offset + fragmentBytes
 			if boundary >= start {
 				return page, errScanBudget
 			}
@@ -86,22 +88,32 @@ func (r *Reader) Search(filter Filter, limit int) (Page, error) {
 		length := min(int64(chunkSize), offset, remaining)
 		offset -= length
 		chunk := make([]byte, length)
-		if _, err := file.ReadAt(chunk, offset); err != nil && !errors.Is(err, io.EOF) {
+		if _, err := file.ReadAt(chunk, offset); err != nil {
+			if errors.Is(err, io.EOF) {
+				return page, errStaleCursor
+			}
 			return page, err
 		}
 		page.ScannedBytes += length
-		buffer := append(chunk, carry...)
-		lines := bytes.Split(buffer, []byte{'\n'})
-		if offset != 0 {
-			carry = append([]byte(nil), lines[0]...)
-		}
-		position := offset + int64(len(buffer))
-		for index := len(lines) - 1; index >= 0; index-- {
-			line := lines[index]
-			position -= int64(len(line))
-			if index == 0 && offset != 0 {
+		for end := len(chunk); end >= 0; {
+			begin := bytes.LastIndexByte(chunk[:end], '\n') + 1
+			line := chunk[begin:end]
+			end = begin - 1
+			if begin == 0 && offset != 0 {
+				// Keep the incomplete record in reverse chunk order. A large
+				// response must not be copied and rescanned for every chunk.
+				fragments = append(fragments, line)
+				fragmentBytes += int64(len(line))
 				break
 			}
+			if len(fragments) > 0 {
+				fragments = append(fragments, line)
+				slices.Reverse(fragments)
+				line = bytes.Join(fragments, nil)
+				fragments = nil
+				fragmentBytes = 0
+			}
+			position := offset + int64(begin)
 			if event, ok := parseEvent(bytes.TrimSpace(line)); ok && filter.matches(event) {
 				page.Events = append(page.Events, event)
 				page.NextBefore = &event.Time
@@ -114,7 +126,6 @@ func (r *Reader) Search(filter Filter, limit int) (Page, error) {
 					return page, nil
 				}
 			}
-			position--
 		}
 	}
 	page.Exhausted = true

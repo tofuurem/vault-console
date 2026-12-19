@@ -374,6 +374,10 @@ test('removes an entire nested KV v2 mount and preserves the neighboring store',
     data: { type: 'kv', options: { version: '2' } },
   });
   expect(create.ok()).toBe(true);
+  const aclName = 'test-storage-readers';
+  expect((await page.request.post('/v1/sys/policies/acl/' + aclName, {
+    headers, data: { policy: 'path "' + mount + '/data/*" { capabilities = ["read"] }' },
+  })).ok()).toBe(true);
   for (const value of ['first', 'second']) {
     const write = await page.request.post(`/v1/${mount}/data/example`, { headers, data: { data: { value } } });
     expect(write.ok()).toBe(true);
@@ -385,6 +389,8 @@ test('removes an entire nested KV v2 mount and preserves the neighboring store',
   const dialog = page.getByRole('dialog', { name: 'Manage KV storage' });
   const remove = dialog.getByRole('button', { name: 'Delete entire KV storage' });
   await expect(remove).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Check ACL references' }).click();
+  await expect(dialog.getByText(aclName, { exact: true })).toBeVisible();
   await dialog.getByLabel(`Type DELETE ${mount}/ to confirm`).fill(`DELETE ${mount}/`);
   await remove.click();
   await expect(page).toHaveURL(/\/home$/);
@@ -393,6 +399,13 @@ test('removes an entire nested KV v2 mount and preserves the neighboring store',
   expect((await page.request.get('/v1/applications/data/shared', { headers })).ok()).toBe(true);
   await page.goto(`/explorer/${encodeURIComponent(mount)}`);
   await expect(page.getByRole('heading', { name: 'KV storage unavailable' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create KV v2 mount' }).click();
+  await page.getByLabel('Mount path').fill(mount);
+  await page.getByRole('button', { name: 'Check ACL references' }).click();
+  await expect(page.getByRole('dialog').getByText(aclName, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Create mount' }).click();
+  await expect(page.getByRole('button', { name: 'Manage storage', exact: true })).toBeVisible();
+  expect((await page.request.get('/v1/' + mount + '/data/example', { headers })).status()).toBe(404);
 });
 
 test('creates a service account and revokes one issuance without affecting the other', async ({ page }) => {
@@ -1171,4 +1184,112 @@ test('keeps navigation and the secret inspector usable across the responsive mat
 
     await responsiveInspector.getByRole('button', { name: 'Close inspector' }).click();
   }
+});
+
+test('refuses to delete a KV storage replaced while confirmation was open', async ({ page }) => {
+  const headers = { 'X-Vault-Token': vaultToken! };
+  const path = '/v1/sys/mounts/team/replace';
+  const enable = async () => {
+    expect((await page.request.post(path, { headers, data: { type: 'kv', options: { version: '2' } } })).ok()).toBe(true);
+  };
+  await enable();
+  await login(page);
+  await page.goto('/home');
+  await page.getByRole('region', { name: 'KV mounts' }).getByRole('button', { name: 'Manage storage team/replace' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manage KV storage' });
+  await dialog.getByLabel('Type DELETE team/replace/ to confirm').fill('DELETE team/replace/');
+  expect((await page.request.delete(path, { headers })).ok()).toBe(true);
+  await enable();
+  const deletes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'DELETE') deletes.push(request.url());
+  });
+  await dialog.getByRole('button', { name: 'Delete entire KV storage' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Vault changed');
+  expect(deletes).toEqual([]);
+  await expect(dialog.getByRole('button', { name: 'Delete entire KV storage' })).toBeDisabled();
+  expect((await page.request.get(path, { headers })).ok()).toBe(true);
+});
+
+test('keeps service account review, deletion and recreation scoped to current settings', async ({ page }) => {
+  const headers = { 'X-Vault-Token': vaultToken! };
+  const mount = 'team/automation';
+  const name = 'build-job';
+  const path = '/v1/auth/' + mount + '/role/' + name;
+  expect((await page.request.post('/v1/sys/auth/' + mount, { headers, data: { type: 'approle' } })).ok()).toBe(true);
+  const writeRole = async (ttl: number) => {
+    expect((await page.request.post(path, { headers, data: { secret_id_ttl: ttl } })).ok()).toBe(true);
+  };
+  await writeRole(90);
+  await login(page);
+  await page.setViewportSize({ width: 320, height: 690 });
+  const url = '/access-control/service-accounts?mount=' + mount + '&role=' + name;
+  await page.goto(url);
+  const ttl = page.getByLabel('Secret ID lifetime (seconds)', { exact: true });
+  await expect(ttl).toHaveValue('90');
+  const checkWidth = async () => {
+    expect(await page.getByRole('main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBeLessThanOrEqual(1);
+  };
+  await checkWidth();
+  await page.getByRole('button', { name: 'Edit service account' }).click();
+  await page.getByText('Add direct KV access', { exact: true }).click();
+  await checkWidth();
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await writeRole(120);
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Vault changed');
+  await page.reload();
+  await expect(ttl).toHaveValue('120');
+  const remove = async () => {
+    await page.getByRole('button', { name: 'Delete service account' }).click();
+    await page.getByLabel('Type build-job to confirm').fill(name);
+    await page.getByRole('button', { name: 'Delete AppRole' }).click();
+  };
+  await writeRole(150);
+  await remove();
+  await expect(page.getByRole('alert')).toContainText('Vault changed');
+  await page.reload();
+  await expect(ttl).toHaveValue('150');
+  await remove();
+  await page.getByRole('button', { name: 'Create service account' }).click();
+  await page.getByLabel('Role name', { exact: true }).fill(name);
+  await ttl.fill('30');
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(page.getByLabel('Recipient label')).toBeVisible();
+  await expect(ttl).toHaveValue('30');
+  await page.goto('/access-control/service-accounts?mount=userpass&role=' + name);
+  await expect(page.getByText(/Choose an enabled AppRole mount/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Issue wrapped Secret ID' })).toHaveCount(0);
+});
+
+test('issues a wrapped Secret ID with delegated rights without reading role settings or listing IDs', async ({ page }) => {
+  const headers = { 'X-Vault-Token': vaultToken! };
+  const mount = 'ops/delegated';
+  const name = 'deployment';
+  const role = 'auth/' + mount + '/role/' + name;
+  const setup = async (path: string, data: object) => {
+    const response = await page.request.post('/v1/' + path, { headers, data });
+    expect(response.ok()).toBe(true);
+    return response;
+  };
+  await setup('sys/auth/' + mount, { type: 'approle' });
+  await setup(role, { secret_id_ttl: 3600 });
+  await setup('sys/policies/acl/issue-only', {
+    policy: 'path "' + role + '/secret-id" { capabilities = ["update"] }',
+  });
+  const token = (await (await setup('auth/token/create', { policies: ['issue-only'], ttl: '5m' })).json()).auth.client_token;
+  await page.goto('/login');
+  await page.getByRole('tab', { name: 'Token' }).click();
+  await page.getByLabel('Vault token').fill(token);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('link', { name: 'Service accounts' }).click();
+  await page.getByLabel('Open by role name').fill(name);
+  await page.getByRole('button', { name: 'Open role' }).click();
+  await page.getByLabel('Recipient label').fill('runner-1');
+  await expect(page.getByRole('button', { name: /Get Role ID|Edit service account|Delete service account/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Issue wrapped Secret ID' }).click();
+  await expect(page.getByLabel('Wrapping token', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText('Your token cannot list issued Secret IDs.')).toBeVisible();
 });

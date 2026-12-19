@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 
-import { useSecretEngines } from '@/application/engines/useSecretEngines';
+import { useMountDiscovery } from '@/application/engines/useSecretEngines';
 import ContentSkeleton from '@/components/base/ContentSkeleton';
 import type { EngineKind } from '@/domain/engines/engines';
 import { normalizeVaultError } from '@/domain/vault/errors';
@@ -44,14 +44,14 @@ const loading = (
 export default function EnginesPage() {
   const splat = useParams()['*'] ?? '';
   const navigate = useNavigate();
-  const engines = useSecretEngines();
+  const engines = useMountDiscovery();
 
   if (engines.isPending) return loading;
   if (engines.isError) {
     return <EngineMessage title="Engines could not be listed" message={normalizeVaultError(engines.error).message} />;
   }
-  const route = resolveEngineRoute(splat, engines.data.map((engine) => engine.path));
-  const engine = route && engines.data.find((candidate) => candidate.path === route.mount);
+  const route = resolveEngineRoute(splat, engines.data.engines.map((engine) => engine.path));
+  const engine = route && engines.data.engines.find((candidate) => candidate.path === route.mount);
   if (!route || !engine) {
     return (
       <EngineMessage
