@@ -53,9 +53,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: 2.0.3
+          - version: 2.2.2
             tier: primary
-          - version: 1.21.3
+          - version: 2.1.2
             tier: compatibility
     steps:
       - name: Check out repository
@@ -80,9 +80,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: 2.0.3
+          - version: 2.2.2
             tier: primary
-          - version: 1.21.3
+          - version: 2.1.2
             tier: compatibility
     steps:
       - name: Check out repository

@@ -198,6 +198,7 @@ function role(name: string, values: JsonObject): PkiRole {
     noStore: optionalBoolean(values.no_store),
     requireCn: optionalBoolean(values.require_cn, true),
     extKeyUsage: optionalStringArray(values.ext_key_usage),
+    ...(values.extra_names_from_csr === undefined ? {} : { extraNamesFromCsr: optionalStringArray(values.extra_names_from_csr) }),
     organization: optionalStringArray(values.organization),
     ou: optionalStringArray(values.ou),
   };
@@ -223,6 +224,7 @@ function roleBody(input: PkiRoleInput): Record<string, unknown> {
     no_store: input.noStore,
     require_cn: input.requireCn,
     ext_key_usage: input.extKeyUsage,
+    ...(input.extraNamesFromCsr !== undefined ? { extra_names_from_csr: input.extraNamesFromCsr } : {}),
     organization: input.organization,
     ou: input.ou,
   };

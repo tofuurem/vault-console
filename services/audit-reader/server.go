@@ -58,6 +58,14 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page, err := s.reader.Search(filter, limit)
+	if errors.Is(err, errScanBudget) {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if errors.Is(err, errStaleCursor) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
 		log.Printf("audit log read failed: %v", err)
 		writeError(w, http.StatusServiceUnavailable, "the audit log file is not readable")
@@ -77,6 +85,7 @@ func parseQuery(r *http.Request) (Filter, int, error) {
 		limit = min(parsed, maxLimit)
 	}
 	filter := Filter{
+		Cursor:     query.Get("cursor"),
 		Text:       strings.TrimSpace(query.Get("q")),
 		Operation:  query.Get("operation"),
 		PathPrefix: strings.TrimPrefix(query.Get("path"), "/"),

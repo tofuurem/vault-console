@@ -6,9 +6,12 @@ import type { KvV2Mount } from '@/domain/vault/contracts';
 
 export interface AuthenticatedShellContextValue {
   readonly mountsState: VaultQueryState<readonly KvV2Mount[]>;
+  readonly manageMount?: (mount: KvV2Mount) => void;
   refreshMounts(): void;
   /** Non-KV secrets engines visible to the token, once listed. */
   readonly engines?: readonly SecretEngine[];
+  readonly enginesError?: string;
+  readonly refreshEngines?: () => void;
   readonly onEnableEngine?: () => void;
 }
 

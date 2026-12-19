@@ -96,9 +96,23 @@ function uniqueSources(sources: readonly PolicySource[]): readonly PolicySource[
   });
 }
 
-export function resolvePolicyAccess(requestPath: string, rules: readonly PolicyRule[]): ResolvedPolicyAccess {
+export function resolvesDenyWithoutCase(version: string | undefined): boolean {
+  const [major = 0, minor = 0, patch = 0] = (version?.match(/^v?(\d+)\.(\d+)\.(\d+)/)?.slice(1) ?? []).map(Number);
+  return major > 2 || (major === 2 && (minor > 2 || (minor === 2 && patch >= 2)));
+}
+
+export function resolvePolicyAccess(
+  requestPath: string,
+  rules: readonly PolicyRule[],
+  caseInsensitiveDeny = false,
+): ResolvedPolicyAccess {
   const normalizedRequestPath = normalizeVaultPath(requestPath);
-  const matchingRules = rules.filter((rule) => matchesPolicyPattern(rule.pattern, normalizedRequestPath));
+  const matchingRules = rules.filter((rule) => {
+    if (caseInsensitiveDeny && rule.capabilities.includes('deny')) {
+      return matchesPolicyPattern(rule.pattern.toLowerCase(), normalizedRequestPath.toLowerCase());
+    }
+    return matchesPolicyPattern(rule.pattern, normalizedRequestPath);
+  });
 
   if (matchingRules.length === 0) {
     return {
@@ -115,7 +129,9 @@ export function resolvePolicyAccess(requestPath: string, rules: readonly PolicyR
     comparePolicyPatterns(rule.pattern, highest) > 0 ? normalizeVaultPath(rule.pattern) : highest,
   normalizeVaultPath(matchingRules[0].pattern));
   const selectedRules = matchingRules.filter(
-    (rule) => normalizeVaultPath(rule.pattern) === selectedPattern,
+    (rule) => normalizeVaultPath(rule.pattern) === selectedPattern
+      || (caseInsensitiveDeny && rule.capabilities.includes('deny')
+        && normalizeVaultPath(rule.pattern).toLowerCase() === selectedPattern.toLowerCase()),
   );
   const allCapabilities = new Set(selectedRules.flatMap((rule) => rule.capabilities));
   const denied = allCapabilities.has('deny');

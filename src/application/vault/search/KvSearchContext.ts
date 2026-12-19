@@ -34,6 +34,7 @@ export interface KvSearchContextValue {
   cancel(mount: string): void;
   activateMount(mount: string): void;
   matches(mount: string, query: string): readonly RankedKvPathMatch[];
+  removeMount?(mount: string): void;
   clear(): void;
 }
 

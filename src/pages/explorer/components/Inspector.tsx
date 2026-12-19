@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import type { VaultQueryState, KvSecretDetails } from '@/application/vault/useKvExplorerData';
 import {
@@ -18,6 +18,8 @@ import InspectorCopyMenu from './InspectorCopyMenu';
 import InspectorShareDialog from './InspectorShareDialog';
 import InspectorSkeleton from './InspectorSkeleton';
 import { useInspectorEnvironment, type InspectorEnvironment } from './useInspectorEnvironment';
+
+const SecretYamlView = lazy(() => import('./SecretYamlView'));
 
 interface InspectorProps {
   readonly state: VaultQueryState<KvSecretDetails>;
@@ -388,6 +390,7 @@ function InspectorDataTab({
   environment,
 }: InspectorContentProps & { readonly environment: InspectorEnvironment }) {
   const { secret, history, dataError } = details;
+  const [yaml, setYaml] = useState(false);
   const currentVersion = history?.versions.find((version) => version.version === history.currentVersion);
   const currentVersionUnavailable = Boolean(currentVersion?.destroyed || currentVersion?.deletionTime);
   if (!secret) {
@@ -410,7 +413,7 @@ function InspectorDataTab({
   }
   return (
     <div className="space-y-3 p-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div><span className="text-[11px] font-medium text-foreground-500">Current version</span><span className="ml-1.5 font-mono text-xs text-foreground-800">v{secret.metadata.version}</span></div>
         <InspectorSecretActions
           mount={mount}
@@ -425,6 +428,12 @@ function InspectorDataTab({
         />
       </div>
       <p className="text-[10px] text-foreground-400">Created {formatDateTime(secret.metadata.createdTime)}</p>
+      <Button size="sm" aria-pressed={yaml} onClick={() => setYaml(!yaml)}>{yaml ? 'View fields' : 'View YAML'}</Button>
+      {yaml ? (
+        <Suspense fallback={<p role="status">Loading YAML…</p>}>
+          <SecretYamlView key={`${mount}/${path}/${secret.metadata.version}`} data={secret.data} />
+        </Suspense>
+      ) : (
       <div className="overflow-hidden rounded-md border border-background-200">
         <div className="grid grid-cols-[minmax(90px,120px)_1fr] border-b border-background-200 bg-background-100 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-foreground-500"><span>Key</span><span>Value</span></div>
         <div className="divide-y divide-background-100">
@@ -436,6 +445,7 @@ function InspectorDataTab({
           ))}
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -459,7 +469,7 @@ function InspectorSecretActions({
     ? environment.session
     : undefined;
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       <InspectorCopyMenu mount={mount} path={path} data={secret.data} version={secret.metadata.version} />
       {shareSession && (
         <>

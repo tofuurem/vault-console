@@ -16,16 +16,16 @@ Self-hosted веб-интерфейс для HashiCorp Vault Community: рабо
 
 - **KV v2:** mounts, папки, exact-path и рекурсивный поиск, вложенный JSON,
   версии, metadata/config, write-only CAS и одиночные или bulk-операции вплоть
-  до полного удаления ключа.
-- **Secrets engines:** включение, настройка lease TTL и отключение любого
-  engine; рабочие пространства для Database (connections, роли, динамические и
+  до полного удаления ключа или KV-хранилища со всеми версиями.
+- **Secrets engines:** включение KV v2, Database, Transit, PKI и SSH, настройка lease TTL и отключение подключённых движков.
+  Рабочие пространства для Database (connections, роли, динамические и
   статические учётные данные, leases), Transit (ключи, версии, шифрование,
   подпись, HMAC), PKI (root/intermediate CA, issuers, роли, выпуск и отзыв
   сертификатов с разбором X.509 в браузере, CRL и tidy) и SSH (signing CA,
   роли, подпись ключей с разбором сертификата, OTP). Остальные engines
   открываются в универсальном браузере путей.
 - **Управление доступом:** пользователи `userpass`, Identity groups,
-  визуальные роли и ACL policies с Review перед применением.
+  визуальные роли и ACL policies с Review перед применением. Service accounts управляет AppRole, выпуском и отзывом Secret ID.
 - **Рабочий интерфейс:** нативный autofill для `userpass`, настраиваемый
   Inspector, Command palette, избранное, недавние пути и светлая/тёмная тема.
 - **Обзор и навигация:** страница Overview, сортируемая таблица с Updated,
@@ -44,8 +44,7 @@ Self-hosted веб-интерфейс для HashiCorp Vault Community: рабо
 - **Least privilege:** интерфейс показывает только доступные текущему Vault
   token разделы и действия; окончательное решение всегда принимает Vault.
 - **Защищённый runtime:** обязательные strict/complexity/coverage/audit gates и
-  non-root read-only production-контейнер с проверенной матрицей Vault 2.0.3 и
-  1.21.3.
+  non-root read-only production-контейнер с матрицей Vault 2.2.2 и 2.1.2.
 
 ## Поддерживаемый scope
 
@@ -76,7 +75,7 @@ bundle.
 
 ## Опубликованный образ
 
-Версия `0.10.0` опубликована для `linux/amd64` и `linux/arm64`. Для
+Образ версии `0.10.0` опубликован для `linux/amd64` и `linux/arm64`. Для
 воспроизводимого развёртывания используйте immutable digest:
 
 ```text
@@ -106,4 +105,4 @@ unseal key или recovery key через Git, `.env`, Compose или proxy head
 
 Unseal key shares передаются напрямую в `sys/unseal` и нигде не сохраняются.
 Используйте HTTPS, доверенный образ и минимальные Vault policies. Проект
-проверен с HashiCorp Vault Community `1.21.3` и `2.0.3`.
+проверяется с HashiCorp Vault Community `2.1.2` и `2.2.2`.

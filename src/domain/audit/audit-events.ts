@@ -23,6 +23,7 @@ export interface AuditPage {
   readonly scannedBytes: number;
   /** The whole file was scanned; there is nothing older to load. */
   readonly exhausted: boolean;
+  readonly nextCursor?: string;
   readonly nextBefore?: string;
 }
 

@@ -74,6 +74,9 @@ function CheckedToken({ checked, opening, errorMessage, onOpen, onCancel }: {
   readonly onCancel: () => void;
 }) {
   const { info, expiresAt } = checked;
+  const [expected, setExpected] = useState('');
+  const isAppRole = /^auth\/.+\/role\/[^/]+\/secret-id$/.test(info.creationPath);
+  const wrongSource = Boolean((isAppRole || expected.trim()) && expected.trim() !== info.creationPath);
   return (
     <div className="space-y-4">
       {errorMessage && (
@@ -99,12 +102,18 @@ function CheckedToken({ checked, opening, errorMessage, onOpen, onCancel }: {
           </div>
         )}
       </dl>
+      {isAppRole && (
+        <Input label="Expected AppRole issuance path" value={expected} onChange={(event) => setExpected(event.target.value)}
+          hint="Use the path supplied by the issuer. Vault must report the same path before you open the token."
+          error={expected.trim() && wrongSource ? 'This token came from a different path.' : undefined}
+          spellCheck={false} monospace />
+      )}
       <p className="text-xs leading-5 text-foreground-600">
         Opening the secret uses the token. Afterwards nobody, including you, can open it again.
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onClick={onCancel} disabled={opening}>Use a different token</Button>
-        <Button variant="primary" onClick={onOpen} loading={opening}>
+        <Button variant="primary" onClick={onOpen} loading={opening} disabled={wrongSource}>
           {!opening && <i className="ri-lock-unlock-line text-sm" aria-hidden="true" />}
           Open secret
         </Button>

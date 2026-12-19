@@ -36,6 +36,7 @@ export default function AdvancedConnectionSettings({
             <Input
               id="vault-address"
               label="Vault server"
+              hint="The production console connects through its own origin unless an operator has configured a compatible proxy and browser policy."
               type="url"
               value={serverUrl}
               onChange={(event) => onServerUrlChange(event.target.value)}

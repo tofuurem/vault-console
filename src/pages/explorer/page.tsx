@@ -87,13 +87,15 @@ export default function ExplorerPage() {
   const navigate = useNavigate();
   const params = useParams<{ mount?: string; '*': string }>();
   const [searchParams] = useSearchParams();
-  const { mountsState, refreshMounts } = useAuthenticatedShell();
+  const { mountsState, refreshMounts, manageMount } = useAuthenticatedShell();
   const vault = useVaultSession();
   const toast = useToast();
   const { recordRecent, isFavorite, toggleFavorite } = useNavigationHistory();
   const session = vault.session!;
   const mounts = mountsState.data ?? NO_MOUNTS;
-  const activeMount = params.mount ? decodeURIComponent(params.mount) : '';
+  const requestedMount = params.mount ?? '';
+  const visibleMount = mounts.find((mount) => mount.path === requestedMount);
+  const activeMount = visibleMount?.path ?? '';
   const activePath = directoryPathFromWildcard(params['*']);
   const selectedPath = searchParams.get('secret');
   const [selectionClearKey, setSelectionClearKey] = useState(0);
@@ -136,11 +138,10 @@ export default function ExplorerPage() {
   });
 
   useEffect(() => {
-    if (mountsState.status !== 'success' || !mounts.length) return;
-    if (!mounts.some((mount) => mount.path === activeMount)) {
+    if (mountsState.status === 'success' && !requestedMount && mounts.length) {
       navigate(explorerRoute(mounts[0].path), { replace: true });
     }
-  }, [activeMount, mounts, mountsState.status, navigate]);
+  }, [requestedMount, mounts, mountsState.status, navigate]);
   useEffect(() => {
     const errors = [directory, details, permissionsState, mountConfigPermissions]
       .filter((state) => state.status === 'error')
@@ -156,6 +157,19 @@ export default function ExplorerPage() {
     navigate(explorerRoute(activeMount, directoryPathForSecret(path), path));
   };
   const navigateFolder = (path: string) => navigate(explorerRoute(activeMount, path));
+  if (requestedMount && !visibleMount && mountsState.status === 'success') {
+    return (
+      <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+        <h1 className="text-sm font-semibold">KV storage unavailable</h1>
+        <p className="break-all text-xs text-foreground-700">{requestedMount}/</p>
+        <div className="flex flex-wrap justify-center gap-3 text-sm">
+          <button type="button" onClick={refreshMounts} className="text-primary-700 underline">Refresh</button>
+          <button type="button" onClick={() => navigate('/home')} className="text-primary-700 underline">Back to storage list</button>
+        </div>
+      </main>
+    );
+  }
+
   const main: ComponentProps<typeof ExplorerMain> = {
     mount: activeMount,
     currentPath: activePath,
@@ -170,6 +184,7 @@ export default function ExplorerPage() {
     onRetrySecret: refreshDetails,
     onCreateSecret: overlays.create.show,
     onOpenExactPath: selectSecret,
+    onManageMount: visibleMount && manageMount ? () => manageMount(visibleMount) : undefined,
     onConfigureMount: availableAction(canOpenMountConfig(mountConfigPermissions), overlays.mountConfig.show),
     onViewSecret: availableAction(Boolean(selectedDetails?.secret), () => overlays.workspace.show('view')),
     onEditSecret: availableAction(Boolean(selectedDetails?.secret), () => overlays.workspace.show('edit')),

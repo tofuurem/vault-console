@@ -15,6 +15,7 @@ const LIST_LINK = `flex min-h-11 items-center gap-2 rounded-md px-2 text-xs text
 export function MountsCard({
   mountsState,
   refreshMounts,
+  manageMount,
 }: AuthenticatedShellContextValue) {
   const mounts = mountsState.data ?? [];
   let content;
@@ -42,14 +43,15 @@ export function MountsCard({
     content = (
       <ul className="-mx-2 space-y-0.5">
         {mounts.map((mount) => (
-          <li key={mount.path}>
-            <Link to={explorerRoute(mount.path)} className={LIST_LINK}>
+          <li key={mount.path} className="flex items-center gap-2">
+            <Link to={explorerRoute(mount.path)} className={`${LIST_LINK} min-w-0 flex-1`}>
               <i className="ri-folder-keyhole-line text-sm text-foreground-400" aria-hidden="true" />
-              <span className="font-mono font-medium">{mount.path}/</span>
+              <span className="truncate font-mono font-medium" title={mount.path}>{mount.path}/</span>
               {mount.description && (
                 <span className="min-w-0 flex-1 truncate text-foreground-500">{mount.description}</span>
               )}
             </Link>
+            {manageMount && <Button size="sm" onClick={() => manageMount(mount)} aria-label={`Manage storage ${mount.path}`}>Manage</Button>}
           </li>
         ))}
       </ul>

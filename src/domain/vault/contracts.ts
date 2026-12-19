@@ -224,6 +224,11 @@ export interface CreateVaultUserpassAccount {
 }
 
 export interface VaultAccessControlGateway {
+  listAppRoleAssignments?(session: VaultSession, mount: string, signal?: AbortSignal): Promise<readonly {
+    readonly name: string;
+    readonly policies: readonly string[];
+    readonly noDefaultPolicy: boolean;
+  }[]>;
   listAuthMounts(session: VaultSession, signal?: AbortSignal): Promise<readonly VaultAuthMount[]>;
   listPolicies(session: VaultSession, signal?: AbortSignal): Promise<readonly string[]>;
   readPolicy(session: VaultSession, name: string, signal?: AbortSignal): Promise<VaultAclPolicy>;

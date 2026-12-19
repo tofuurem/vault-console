@@ -40,8 +40,11 @@ const CAPABILITY_CLASSES: Readonly<Record<SecretAccessCapability, string>> = {
   destroy: 'border-danger-300 bg-danger-100 text-danger-800',
 };
 
+const NO_SUBJECTS = [] as const;
+
 const SECTIONS = [
   { key: 'users', title: 'Users', icon: 'ri-user-line' },
+  { key: 'serviceAccounts', title: 'Service accounts', icon: 'ri-robot-line' },
   { key: 'groups', title: 'Groups', icon: 'ri-group-line' },
   { key: 'roles', title: 'Roles', icon: 'ri-shield-user-line' },
 ] as const;
@@ -58,6 +61,8 @@ function describeAccessGap(gap: SecretAccessGap): string {
       return 'Auth methods could not be listed, so userpass users are missing.';
     case 'userpass-mount':
       return `Users at auth/${gap.id} could not be listed.`;
+    case 'approle-mount':
+      return `Service accounts at auth/${gap.id} could not be listed.`;
     case 'groups':
       return 'Identity groups could not be read, so access through groups is missing.';
     case 'entities':
@@ -154,25 +159,26 @@ function CompletenessNotice({ report }: { readonly report: SecretAccessReport })
 }
 
 function AccessReport({ report }: { readonly report: SecretAccessReport }) {
-  const empty = SECTIONS.every((section) => report[section.key].length === 0);
+  const subjects = (section: typeof SECTIONS[number]) => report[section.key] ?? NO_SUBJECTS;
+  const empty = SECTIONS.every((section) => subjects(section).length === 0);
   return (
     <>
       <CompletenessNotice report={report} />
       {empty ? (
         <p className="rounded-md border border-background-200 bg-background-100 p-3 text-xs leading-5 text-foreground-600">
-          No users, groups, or roles in the policies the console can read have access to this secret.
+          No users, service accounts, groups, or roles in the policies the console can read have access to this secret.
         </p>
-      ) : SECTIONS.map((section) => report[section.key].length > 0 && (
+      ) : SECTIONS.map((section) => subjects(section).length > 0 && (
         <section key={section.key} aria-label={section.title}>
           <h3 className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-foreground-500">
             <i className={`${section.icon} text-xs`} aria-hidden="true" />
             {section.title}
             <span className="rounded-full bg-background-200 px-1.5 text-[10px] font-medium normal-case tracking-normal text-foreground-600">
-              {report[section.key].length}
+              {subjects(section).length}
             </span>
           </h3>
           <ul className="divide-y divide-background-100 overflow-hidden rounded-md border border-background-200">
-            {report[section.key].map((subject) => <SubjectRow key={subject.id} subject={subject} />)}
+            {subjects(section).map((subject) => <SubjectRow key={subject.id} subject={subject} />)}
           </ul>
         </section>
       ))}
@@ -215,7 +221,7 @@ export default function InspectorAccessTab({ session, mount, path }: InspectorAc
       </div>
       {state.data && <AccessReport report={state.data} />}
       <p className="text-[10px] leading-4 text-foreground-400">
-        Based on userpass users, identity groups, and policies the console can read. Tokens created another way are not included; Vault makes the final decision.
+        Based on userpass users, AppRole assignments, identity groups, and policies the console can read. Tokens created another way are not included; Vault makes the final decision.
       </p>
     </div>
   );

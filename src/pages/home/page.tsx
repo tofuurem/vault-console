@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import ContentSkeleton from '@/components/base/ContentSkeleton';
 import { useAuthenticatedShell } from '@/app/authenticated-shell';
 import { useNavigationHistory } from '@/application/navigation-history/NavigationHistoryContext';
 import { useVaultSession } from '@/application/vault/VaultSessionContext';
@@ -51,9 +53,12 @@ export default function HomePage() {
             emptyTitle="Nothing opened yet"
             emptyText="Secrets you inspect in Explorer will appear here."
           />
-          <MountsCard mountsState={shell.mountsState} refreshMounts={shell.refreshMounts} />
-          {shell.engines && <EnginesCard engines={shell.engines} onEnableEngine={shell.onEnableEngine} />}
-          {vault.accessControlPermission.state !== 'denied' && <AccessCenterCard />}
+          <MountsCard mountsState={shell.mountsState} refreshMounts={shell.refreshMounts} manageMount={shell.manageMount} />
+          {shell.engines ? <EnginesCard engines={shell.engines} onEnableEngine={shell.onEnableEngine} error={shell.enginesError} refresh={shell.refreshEngines} />
+            : shell.refreshEngines && <ContentSkeleton label="Discovering secrets engines" variant="list" compact />}
+          {vault.accessControlPermission.state !== 'denied' ? <AccessCenterCard /> : (
+            <Link className="text-sm text-primary-700 underline" to="/access-control/service-accounts">Service accounts</Link>
+          )}
         </div>
       </div>
     </main>

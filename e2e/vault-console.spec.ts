@@ -366,6 +366,88 @@ test('creates and opens a KV v2 mount through real Vault', async ({ page }) => {
   expect(body.data['e2e-created/'].options.version).toBe('2');
 });
 
+test('removes an entire nested KV v2 mount and preserves the neighboring store', async ({ page }) => {
+  const mount = 'release-check/remove-storage';
+  const headers = { 'X-Vault-Token': vaultToken! };
+  const create = await page.request.post(`/v1/sys/mounts/${mount}`, {
+    headers,
+    data: { type: 'kv', options: { version: '2' } },
+  });
+  expect(create.ok()).toBe(true);
+  for (const value of ['first', 'second']) {
+    const write = await page.request.post(`/v1/${mount}/data/example`, { headers, data: { data: { value } } });
+    expect(write.ok()).toBe(true);
+  }
+
+  await login(page);
+  await page.goto(`/explorer/${encodeURIComponent(mount)}`);
+  await page.getByRole('button', { name: 'Manage storage', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manage KV storage' });
+  const remove = dialog.getByRole('button', { name: 'Delete entire KV storage' });
+  await expect(remove).toBeDisabled();
+  await dialog.getByLabel(`Type DELETE ${mount}/ to confirm`).fill(`DELETE ${mount}/`);
+  await remove.click();
+  await expect(page).toHaveURL(/\/home$/);
+  const mounts = await page.request.get('/v1/sys/mounts', { headers });
+  expect((await mounts.json()).data).not.toHaveProperty(`${mount}/`);
+  expect((await page.request.get('/v1/applications/data/shared', { headers })).ok()).toBe(true);
+  await page.goto(`/explorer/${encodeURIComponent(mount)}`);
+  await expect(page.getByRole('heading', { name: 'KV storage unavailable' })).toBeVisible();
+});
+
+test('creates a service account and revokes one issuance without affecting the other', async ({ page }) => {
+  const headers = { 'X-Vault-Token': vaultToken! };
+  const mount = 'release-approle';
+  const name = 'ci-deploy';
+  expect((await page.request.post(`/v1/sys/auth/${mount}`, { headers, data: { type: 'approle' } })).ok()).toBe(true);
+  await login(page);
+  await page.goto(`/access-control/service-accounts?mount=${mount}`);
+  await page.getByRole('button', { name: 'Create service account' }).click();
+  await page.getByLabel('Role name', { exact: true }).fill(name);
+  await page.getByText('Add direct KV access', { exact: true }).click();
+  await page.getByLabel('KV mount', { exact: true }).selectOption('applications');
+  await page.getByLabel('Target type', { exact: true }).selectOption('secret');
+  await page.getByLabel('Logical path', { exact: true }).fill('shared');
+  await page.getByRole('button', { name: 'Add target', exact: true }).click();
+  await page.getByLabel('Secret ID uses', { exact: true }).fill('2');
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await page.getByRole('button', { name: 'Get Role ID' }).click();
+  const roleId = await page.getByLabel('Role ID', { exact: true }).inputValue();
+  const issue = async (recipient: string) => {
+    await page.getByLabel('Recipient label').fill(recipient);
+    await page.getByRole('button', { name: 'Issue wrapped Secret ID' }).click();
+    const wrappingToken = await page.getByLabel('Wrapping token', { exact: true }).inputValue();
+    const response = await page.request.post('/v1/sys/wrapping/unwrap', {
+      headers: { 'X-Vault-Token': wrappingToken },
+    });
+    expect(response.ok()).toBe(true);
+    await page.getByRole('button', { name: 'Clear wrapping token' }).click();
+    return (await response.json()).data;
+  };
+
+  const first = await issue('runner-a');
+  const second = await issue('runner-b');
+  const row = page.getByRole('listitem').filter({ hasText: first.secret_id_accessor });
+  await row.getByRole('button', { name: 'Revoke Secret ID', exact: true }).click();
+  await row.getByRole('button', { name: 'Confirm revoke Secret ID' }).click();
+  await expect(row).toHaveCount(0);
+
+  const authenticate = (secret_id: string) => page.request.post(`/v1/auth/${mount}/login`, {
+    data: { role_id: roleId, secret_id },
+  });
+  expect((await authenticate(first.secret_id)).ok()).toBe(false);
+  const successful = await authenticate(second.secret_id);
+  expect(successful.ok()).toBe(true);
+  const serviceToken = (await successful.json()).auth.client_token;
+  expect((await page.request.get('/v1/applications/data/shared', {
+    headers: { 'X-Vault-Token': serviceToken },
+  })).ok()).toBe(true);
+  await page.goto('/explorer/applications?secret=shared');
+  await page.getByRole('tab', { name: 'Access', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Service accounts' }).getByText(name, { exact: true })).toBeVisible();
+});
+
 test('enables a Transit engine, creates a key, and round-trips a ciphertext', async ({ page }) => {
   await login(page);
 

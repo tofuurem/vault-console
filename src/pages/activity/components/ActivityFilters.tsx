@@ -41,22 +41,20 @@ export default function ActivityFilters({ filter, onChange }: ActivityFiltersPro
           {AUDIT_OPERATIONS.map((operation) => <option key={operation} value={operation}>{operation}</option>)}
         </select>
       </label>
-      <div role="radiogroup" aria-label="Outcome" className="inline-flex shrink-0 rounded-md border border-background-300 bg-background-50 p-0.5">
+      <fieldset aria-label="Outcome" className="inline-flex shrink-0 rounded-md border border-background-300 bg-background-50 p-0.5">
         {OUTCOMES.map(([value, label]) => (
-          <button
+          <label
             key={label}
-            type="button"
-            role="radio"
-            aria-checked={(filter.outcome ?? '') === value}
-            onClick={() => onChange({ ...filter, outcome: value || undefined })}
             className={`min-h-10 rounded px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:min-h-7 ${
               (filter.outcome ?? '') === value ? 'bg-primary-100 text-primary-700' : 'text-foreground-600 hover:text-foreground-900'
             }`}
           >
+            <input type="radio" name="activity-outcome" value={value} checked={(filter.outcome ?? '') === value}
+              onChange={() => onChange({ ...filter, outcome: value || undefined })} className="mr-1.5 accent-primary-500" />
             {label}
-          </button>
+          </label>
         ))}
-      </div>
+      </fieldset>
       <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 text-xs text-foreground-700 sm:min-h-8">
         <input
           type="checkbox"

@@ -193,6 +193,19 @@ export function NavigationHistoryProvider({
       return next;
     });
   }, [tabStorage]);
+  const removeMount = useCallback((mount: string) => {
+    setRecents((current) => {
+      const next = current.filter((path) => path.mount !== mount);
+      writeNavigationPaths(tabStorage, RECENT_PATHS_STORAGE_KEY, next);
+      return next;
+    });
+    setFavorites((current) => {
+      const next = current.filter((path) => path.mount !== mount);
+      const target = targetRef.current;
+      if (target.storage && target.key) writeNavigationPaths(target.storage, target.key, next);
+      return next;
+    });
+  }, [tabStorage]);
   const clearLocalNavigationData = useCallback(() => {
     clearPendingRef.current = true;
     removeNavigationPaths(tabStorage, RECENT_PATHS_STORAGE_KEY);
@@ -209,6 +222,7 @@ export function NavigationHistoryProvider({
     recordRecent,
     toggleFavorite,
     isFavorite,
+    removeMount,
     removeSecretPaths,
     clearLocalNavigationData,
   }), [
@@ -216,6 +230,7 @@ export function NavigationHistoryProvider({
     favoriteTarget.persistence,
     favorites,
     isFavorite,
+    removeMount,
     removeSecretPaths,
     recents,
     recordRecent,

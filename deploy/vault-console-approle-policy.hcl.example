@@ -1,0 +1,26 @@
+# Use the installed AppRole auth mount and replace build-agent with the intended role.
+# Grant each operation to the operators who need it.
+path "auth/approle/role" {
+  capabilities = ["list"]
+}
+
+path "auth/approle/role/build-agent" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+
+# Use exact paths for issuance, lookup and revocation if a delegate manages one role.
+path "auth/approle/role/build-agent/role-id" {
+  capabilities = ["read"]
+}
+
+path "auth/approle/role/build-agent/secret-id" {
+  capabilities = ["list", "update"]
+}
+
+path "auth/approle/role/build-agent/secret-id-accessor/lookup" {
+  capabilities = ["update"]
+}
+
+path "auth/approle/role/build-agent/secret-id-accessor/destroy" {
+  capabilities = ["update"]
+}

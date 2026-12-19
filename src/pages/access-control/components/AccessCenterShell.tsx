@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 const SECTIONS = [
   { key: 'users', label: 'Users', icon: 'ri-user-settings-line' },
+  { key: 'service-accounts', label: 'Service accounts', icon: 'ri-robot-line' },
   { key: 'groups', label: 'Groups', icon: 'ri-group-line' },
   { key: 'roles', label: 'Roles', icon: 'ri-shield-check-line' },
   { key: 'policies', label: 'Policies', icon: 'ri-file-code-line' },
@@ -34,6 +35,7 @@ export default function AccessCenterShell({
             const active = activeSection === section.key;
             return (
               <button
+                ref={active ? (node) => node?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) : undefined}
                 key={section.key}
                 type="button"
                 aria-current={active ? 'page' : undefined}

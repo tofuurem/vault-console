@@ -58,7 +58,7 @@ function App({
                 <KvV2GatewayProvider gateway={kvV2Gateway}>
                   <VaultSessionProvider gateway={authGateway}>
                     <VaultQueryProvider>
-                      <EnginesGatewayProvider engines={enginesGateway} api={vaultApiGateway}>
+                      <EnginesGatewayProvider engines={enginesGateway} api={vaultApiGateway} sharedMountDiscovery={!enginesGateway && !kvV2Gateway}>
                         <RouterProvider router={router} />
                       </EnginesGatewayProvider>
                     </VaultQueryProvider>

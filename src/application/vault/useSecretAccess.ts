@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 
 import { vaultQueryKeys } from '@/application/query/vault-query-keys';
 import {
@@ -22,7 +22,9 @@ import type {
   VaultSession,
   VaultUserpassAccount,
 } from '@/domain/vault/contracts';
-import { normalizeVaultError } from '@/domain/vault/errors';
+import { resolvesDenyWithoutCase } from '@/domain/access-control/policy-matcher';
+import { VaultSessionContext } from './VaultSessionContext';
+import { normalizeVaultError, VaultError } from '@/domain/vault/errors';
 import { mapWithConcurrency } from '@/shared/async/map-with-concurrency';
 import { useAccessControlGateway } from './AccessControlGatewayContext';
 import type { VaultQueryState } from './useKvExplorerData';
@@ -166,7 +168,23 @@ export async function loadSecretAccessSnapshot(
   const userpassMounts = authMounts.ok
     ? authMounts.value.filter((mount) => mount.type === 'userpass')
     : [];
-  const users = await loadUsers(gateway, session, userpassMounts, entities, gaps, signal);
+  const services = await mapWithConcurrency(
+    authMounts.ok ? authMounts.value.filter((mount) => mount.type === 'approle') : [],
+    4,
+    async (mount): Promise<readonly SecretAccessUser[]> => {
+      const result = await capture(() =>
+        gateway.listAppRoleAssignments?.(session, mount.path, signal) ?? Promise.reject(new VaultError('unavailable')));
+      if (!result.ok) {
+        gaps.push({ source: 'approle-mount', id: mount.path, reason: result.reason });
+        return [];
+      }
+      return result.value.map((role) => ({
+        kind: 'service-account', username: role.name, mount: mount.path, tokenPolicies: role.policies,
+        noDefaultPolicy: role.noDefaultPolicy, identity: { status: 'unknown' },
+      }));
+    },
+  );
+  const users = [...await loadUsers(gateway, session, userpassMounts, entities, gaps, signal), ...services.flat()];
   const groups: readonly SecretAccessGroup[] = groupsResult.ok
     ? groupsResult.value.map((group) => ({
         id: group.id,
@@ -201,6 +219,7 @@ export function useSecretAccess(
   enabled: boolean,
 ): UseSecretAccessResult {
   const gateway = useAccessControlGateway();
+  const caseInsensitiveDeny = resolvesDenyWithoutCase(useContext(VaultSessionContext)?.health?.version);
   const query = useQuery({
     queryKey: vaultQueryKeys.secretAccessSnapshot(),
     queryFn: ({ signal }) => loadSecretAccessSnapshot(gateway, session, signal),
@@ -208,9 +227,9 @@ export function useSecretAccess(
   });
   const report = useMemo(
     () => query.data
-      ? resolveSecretAccess({ mount, path, ...query.data })
+      ? resolveSecretAccess({ mount, path, ...query.data, caseInsensitiveDeny })
       : undefined,
-    [mount, path, query.data],
+    [mount, path, query.data, caseInsensitiveDeny],
   );
   const state: VaultQueryState<SecretAccessReport> = !enabled
     ? { status: 'idle' }

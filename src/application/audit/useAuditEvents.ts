@@ -25,7 +25,12 @@ export function useAuditEvents(filter: AuditFilter) {
     queryKey: auditKeys.events(filter),
     queryFn: ({ pageParam, signal }) => gateway.events(session, filter, pageParam, signal),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.exhausted ? undefined : last.nextBefore),
+    getNextPageParam: (last, _pages, _lastParam, seen) => {
+      const cursor = last.nextCursor ?? last.nextBefore;
+      return last.exhausted || !cursor || cursor.startsWith('0001-') || seen.includes(cursor)
+        ? undefined
+        : cursor;
+    },
     retry: false,
     staleTime: 0,
   });

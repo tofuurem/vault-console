@@ -3,7 +3,7 @@
 ## Runtime model
 
 Vault Console is a browser-only Vite application served by a small Nginx
-container. It uses React Router in declarative `<BrowserRouter>` mode and sends
+container. It uses React Router with `createBrowserRouter` and `RouterProvider` and sends
 Vault API requests through the same-origin `/v1/*` reverse proxy. It does not
 run React Server Components, React Router framework actions, server loaders, or
 an application backend.
@@ -135,6 +135,24 @@ changed snapshot blocks the mutation, preserves the local draft, and requires
 an explicit Load latest action. Vault exposes no CAS primitive for these
 configuration endpoints, so the final read/update pair cannot be fully atomic.
 
+## AppRole service accounts
+
+Role ID and wrapping tokens remain in the active credential panel. Secret ID
+issuance uses Vault response wrapping with a five-minute delivery window. A
+Secret ID has its own lifetime and use limit. Revoking an issuance by accessor
+blocks future logins with that Secret ID. Previously issued tokens follow their
+own Vault lifetime and revocation rules. Recipient labels appear in Vault audit
+metadata. Use labels such as instance names.
+
+## KV mount removal
+
+Manage storage checks deletion rights on the exact `sys/mounts/<path>` and
+requires the full path as typed confirmation. Before the DELETE request the
+console rereads the mount type and accessor. Vault identifies the target by
+path, so the two API calls have a race window. If the result is uncertain,
+refresh and verify the mount before resubmitting. ACL policies can still
+refer to a removed mount and should be reviewed before reusing the path.
+
 ## Dependency audit policy
 
 Reviewed: 2026-08-29
@@ -146,8 +164,7 @@ the same commands from the committed lockfile.
 The 0.8.1 dependency refresh resolves the previous React Router RSC advisory by
 pinning `react-router-dom` and `react-router` to 7.18.2. It also resolves the
 development-tree `brace-expansion`, `js-yaml`, `nanoid`, `postcss`, and `undici`
-advisories with compatible patched versions. There are no accepted advisory
-exceptions for this release.
+advisories with compatible patched versions. Vault Console 0.11.0 pins React Router DOM to 7.18.8 and updates the transitive dependencies in the lockfile. Both audits must pass for the release.
 
 Do not suppress or force past a new advisory. If a future advisory cannot be
 fixed immediately, document its identifier, dependency path, production

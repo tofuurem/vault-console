@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import Button from '@/components/base/Button';
+import { useVaultSession } from '@/application/vault/VaultSessionContext';
 import { Link } from 'react-router-dom';
 
 import type { SessionClock } from '@/application/vault/useSessionClock';
@@ -46,10 +49,27 @@ export function VaultStatusCard({
   readonly serverUrl: string;
 }) {
   const tls = serverUrl.startsWith('https://');
+  const { checkHealth } = useVaultSession();
+  const [checking, setChecking] = useState(false);
+  const [lastCheck, setLastCheck] = useState<Date>();
+  const [failed, setFailed] = useState(false);
+  const checked = ['2.1.2', '2.2.2'].includes(health?.version ?? '');
+  const refresh = async () => {
+    setChecking(true);
+    try {
+      await checkHealth(serverUrl);
+      setLastCheck(new Date());
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setChecking(false);
+    }
+  };
   const items: readonly DetailItem[] = [
     ...(health ? healthItems(health) : [{ label: 'Status', value: 'Not checked yet' }]),
     {
-      label: 'TLS',
+      label: 'Browser connection',
       value: (
         <span className="inline-flex items-center gap-1.5">
           <StatusDot tone={tls ? 'success' : 'warning'} />
@@ -57,10 +77,13 @@ export function VaultStatusCard({
         </span>
       ),
     },
+    ...(checked ? [{ label: 'Compatibility', value: 'Tested Vault version' }] : []),
+    ...(lastCheck ? [{ label: 'Last check', value: lastCheck.toLocaleTimeString() }] : []),
     { label: 'Server', value: <span className="break-all font-mono text-[11px]">{serverUrl}</span> },
   ];
   return (
-    <HomeCard title="Vault status" icon="ri-server-line">
+    <HomeCard title="Vault status" icon="ri-server-line" action={<Button size="sm" onClick={() => void refresh()} loading={checking}>Refresh status</Button>}>
+      {failed && <p role="alert" className="mb-2 text-xs text-danger-700">Vault status could not be refreshed.</p>}
       <DetailList items={items} />
     </HomeCard>
   );

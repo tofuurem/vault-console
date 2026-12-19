@@ -189,6 +189,16 @@ export function KvSearchProvider({
       updatedAt: now(),
     }));
   }, [now, update]);
+  const removeMount = useCallback((mount: string) => {
+    generations.current.set(mount, (generations.current.get(mount) ?? 0) + 1);
+    controllers.current.get(mount)?.abort();
+    controllers.current.delete(mount);
+    setStates((current) => {
+      const next = new Map(current);
+      next.delete(mount);
+      return next;
+    });
+  }, []);
   const activateMount = useCallback((mount: string) => {
     for (const [candidate, controller] of controllers.current) {
       if (candidate === mount) continue;
@@ -220,10 +230,12 @@ export function KvSearchProvider({
     restart,
     cancel,
     activateMount,
+    removeMount,
     matches,
     clear,
   }), [
     activateMount,
+    removeMount,
     cancel,
     clear,
     continueScan,

@@ -73,7 +73,7 @@ func TestSearchFiltersAndPaginatesAcrossChunks(t *testing.T) {
 	if len(first.Events) != 50 || first.Events[0].Path != "applications/data/team/s2999" {
 		t.Fatalf("unexpected first page: %d %+v", len(first.Events), first.Events[0])
 	}
-	second, err := reader.Search(Filter{Actor: "bob", Before: first.NextBefore}, 50)
+	second, err := reader.Search(Filter{Actor: "bob", Before: *first.NextBefore}, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +122,37 @@ func TestReadableError(t *testing.T) {
 	}
 	if readableError("") != "" || readableError("plain failure") != "plain failure" {
 		t.Fatal("unexpected handling of empty or plain errors")
+	}
+}
+
+func TestCursorCrossesScanBudgetAndKeepsEqualTimestamps(t *testing.T) {
+	at := time.Date(2026, 10, 25, 10, 0, 0, 0, time.UTC)
+	lines := []string{auditLine(at, "response", "delete", "old", "alice", "")}
+	for range 600 {
+		lines = append(lines, auditLine(at, "response", "read", "noise", "alice", ""))
+	}
+	lines = append(lines, auditLine(at, "response", "delete", "new", "alice", ""))
+	reader := NewReader(writeLog(t, lines), chunkSize)
+	filter := Filter{Operation: "delete"}
+	var paths []string
+	for range 10 {
+		page, err := reader.Search(filter, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, event := range page.Events {
+			paths = append(paths, event.Path)
+		}
+		if page.Exhausted {
+			break
+		}
+		if page.NextCursor == "" || page.NextCursor == filter.Cursor {
+			t.Fatal("scan must move forward")
+		}
+		filter.Cursor = page.NextCursor
+	}
+	if strings.Join(paths, ",") != "new,old" {
+		t.Fatalf("unexpected events %v", paths)
 	}
 }
 

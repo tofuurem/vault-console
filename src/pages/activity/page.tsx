@@ -81,13 +81,9 @@ function ActivityContent() {
         </p>
       )}
       {events.isPending && <ContentSkeleton label="Loading Vault activity" variant="list" />}
-      {events.error && (
-        <p role="alert" className="rounded-md border border-danger-200 bg-danger-50 px-3 py-2 text-xs text-danger-700">
-          {normalizeVaultError(events.error).message}
-        </p>
-      )}
+      {events.error && <ActivityError failure={events.error} retry={() => void events.refetch()} />}
       {!events.isPending && rows.length === 0 && !events.error && (
-        <p className="py-10 text-center text-xs text-foreground-500">No requests match these filters.</p>
+        <p className="py-10 text-center text-xs text-foreground-500">{events.hasNextPage ? 'No matches yet. Load older activity to keep searching.' : 'No requests match these filters.'}</p>
       )}
       {rows.length > 0 && <ActivityTable events={rows} />}
       {events.hasNextPage && (
@@ -97,6 +93,19 @@ function ActivityContent() {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+function ActivityError({ failure, retry }: { readonly failure: unknown; readonly retry: () => void }) {
+  const error = normalizeVaultError(failure);
+  const description = error.code === 'conflict'
+    ? 'The audit log changed while paging.'
+    : error.status === 422 ? 'An audit record exceeds the configured scan budget.' : error.message;
+  return (
+    <div role="alert" className="space-y-2 rounded-md border border-danger-200 bg-danger-50 px-3 py-2 text-xs text-danger-700">
+      <p>{description}</p>
+      <Button size="sm" onClick={retry}>Refresh activity</Button>
     </div>
   );
 }

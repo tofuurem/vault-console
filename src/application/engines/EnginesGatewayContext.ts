@@ -4,6 +4,7 @@ import type { SecretEnginesGateway, VaultApiGateway } from '@/domain/engines/eng
 
 export interface EnginesGateways {
   readonly engines: SecretEnginesGateway;
+  readonly sharedMountDiscovery?: boolean;
   readonly api: VaultApiGateway;
 }
 

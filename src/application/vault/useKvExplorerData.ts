@@ -61,14 +61,18 @@ function queryState<T>(
   return { status: 'success', data: query.data };
 }
 
-export function useKvMounts(session: VaultSession): readonly [VaultQueryState<readonly KvV2Mount[]>, () => void] {
+export function useKvMounts(
+  session: VaultSession,
+  shared?: { readonly state: VaultQueryState<readonly KvV2Mount[]>; readonly refresh: () => void },
+): readonly [VaultQueryState<readonly KvV2Mount[]>, () => void] {
   const gateway = useKvV2Gateway();
   const query = useQuery({
     queryKey: vaultQueryKeys.mounts(),
+    enabled: !shared,
     queryFn: ({ signal }) => gateway.listMounts(session, signal),
   });
 
-  return [queryState(query), () => { void query.refetch(); }];
+  return shared ? [shared.state, shared.refresh] : [queryState(query), () => { void query.refetch(); }];
 }
 
 export function useKvDirectory(

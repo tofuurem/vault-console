@@ -1,3 +1,4 @@
+import { VaultAppRoleAdapter } from './vault-approle-adapter';
 import type {
   CreateVaultEntity,
   CreateVaultEntityAlias,
@@ -92,6 +93,15 @@ export class VaultAccessControlAdapter implements VaultAccessControlGateway {
 
   constructor(client = new VaultHttpClient()) {
     this.client = client;
+  }
+
+  async listAppRoleAssignments(session: VaultSession, mount: string, signal?: AbortSignal) {
+    const gateway = new VaultAppRoleAdapter(this.client);
+    const roles = await gateway.listRoles(session, mount, signal);
+    return mapWithConcurrency(roles, 4, async (name) => {
+      const role = await gateway.readRole(session, mount, name, signal);
+      return { name, policies: role.token_policies, noDefaultPolicy: role.token_no_default_policy === true };
+    });
   }
 
   async listAuthMounts(session: VaultSession, signal?: AbortSignal): Promise<readonly VaultAuthMount[]> {

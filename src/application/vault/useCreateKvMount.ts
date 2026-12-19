@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
+import { engineQueryKeys } from '@/application/engines/useSecretEngines';
 import { vaultQueryKeys } from '@/application/query/vault-query-keys';
 import type { VaultCapabilityMap } from '@/domain/vault/contracts';
 import { normalizeVaultError, VaultError } from '@/domain/vault/errors';
@@ -83,7 +84,10 @@ export function useCreateKvMount(onCreated: (mount: CreateKvV2Mount) => void) {
       await gateway.createKvV2Mount(session, mount);
     },
     onSuccess: async (_result, mount) => {
-      await queryClient.invalidateQueries({ queryKey: vaultQueryKeys.mounts() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: vaultQueryKeys.mounts() }),
+        queryClient.invalidateQueries({ queryKey: engineQueryKeys.all() }),
+      ]);
       onCreated(mount);
     },
   });

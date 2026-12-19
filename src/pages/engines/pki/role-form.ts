@@ -2,12 +2,13 @@ import type { PkiRoleInput, PkiRoleKeyType } from '@/domain/engines/pki/pki';
 import { EMPTY_ROLE_INPUT, joinList, roleNameError, splitList, ttlError } from '@/domain/engines/pki/pki-helpers';
 
 /** Role form values; list fields are edited as comma- or newline-separated text. */
-export interface RoleFormState extends Omit<PkiRoleInput, 'allowedDomains' | 'extKeyUsage' | 'organization' | 'ou'> {
+export interface RoleFormState extends Omit<PkiRoleInput, 'allowedDomains' | 'extKeyUsage' | 'organization' | 'ou' | 'extraNamesFromCsr'> {
   readonly name: string;
   readonly allowedDomains: string;
   readonly extKeyUsage: string;
   readonly organization: string;
   readonly ou: string;
+  readonly extraNamesFromCsr?: string;
 }
 
 export function roleFormState(name: string, input: PkiRoleInput = EMPTY_ROLE_INPUT): RoleFormState {
@@ -18,17 +19,19 @@ export function roleFormState(name: string, input: PkiRoleInput = EMPTY_ROLE_INP
     extKeyUsage: joinList(input.extKeyUsage),
     organization: joinList(input.organization),
     ou: joinList(input.ou),
+    extraNamesFromCsr: input.extraNamesFromCsr?.join(', '),
   };
 }
 
 export function roleInput(form: RoleFormState): PkiRoleInput {
-  const { name: _name, ...rest } = form;
+  const { name: _name, extraNamesFromCsr, ...rest } = form;
   return {
     ...rest,
     allowedDomains: splitList(form.allowedDomains),
     extKeyUsage: splitList(form.extKeyUsage),
     organization: splitList(form.organization),
     ou: splitList(form.ou),
+    ...(extraNamesFromCsr === undefined ? {} : { extraNamesFromCsr: splitList(extraNamesFromCsr) }),
   };
 }
 

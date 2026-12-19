@@ -44,6 +44,16 @@ describe('comparePolicyPatterns', () => {
 });
 
 describe('resolvePolicyAccess', () => {
+  it('models case-insensitive explicit deny for supported Vault versions', () => {
+    const rules = [
+      rule('secret/data/APP', ['read']),
+      rule('secret/data/app', ['deny']),
+    ];
+    expect(resolvePolicyAccess('secret/data/APP', rules).capabilities).toEqual(['read']);
+    expect(resolvePolicyAccess('secret/data/APP', rules, true).capabilities).toEqual(['deny']);
+    expect(resolvePolicyAccess('secret/data/Missing', [rule('secret/data/missing', ['read'])], true).capabilities).toEqual([]);
+  });
+
   it('unions capabilities and provenance for an identical selected pattern', () => {
     const result = resolvePolicyAccess('secret/data/app/config', [
       rule('secret/data/app/*', ['read']),

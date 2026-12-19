@@ -70,6 +70,10 @@ export default function UnwrappedSecretView({ secret, creationPath }: {
   readonly creationPath: string;
 }) {
   const [status, setStatus] = useState('');
+  const isAppRole = /^auth\/.+\/role\/[^/]+\/secret-id$/.test(creationPath);
+  const fields = isAppRole
+    ? secret.fields.filter((field) => field.key === 'secret_id').map((field) => ({ ...field, key: 'Secret ID' }))
+    : secret.fields;
   return (
     <div className="space-y-4">
       <div role="status" className="flex items-start gap-2 rounded-md border border-warning-200 bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-900">
@@ -96,14 +100,14 @@ export default function UnwrappedSecretView({ secret, creationPath }: {
           </div>
         )}
       </dl>
-      {secret.fields.length === 0 ? (
+      {fields.length === 0 ? (
         <p className="rounded-md border border-background-200 bg-background-100 p-3 text-xs text-foreground-600">The shared response contained no secret fields.</p>
       ) : (
         <div className="overflow-hidden rounded-md border border-background-200">
-          <div className="grid grid-cols-[minmax(90px,140px)_1fr] border-b border-background-200 bg-background-100 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-foreground-500"><span>Key</span><span>Value</span></div>
+          <div className="hidden grid-cols-[minmax(90px,140px)_1fr] border-b border-background-200 bg-background-100 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-foreground-500 sm:grid"><span>Key</span><span>Value</span></div>
           <div className="divide-y divide-background-100">
-            {secret.fields.map((field) => (
-              <div key={field.key} className="grid grid-cols-[minmax(90px,140px)_1fr] items-center px-2.5 py-1 sm:items-start sm:py-2">
+            {fields.map((field) => (
+              <div key={field.key} className="grid min-w-0 gap-1 px-2.5 py-2 sm:grid-cols-[minmax(90px,140px)_1fr] sm:items-start">
                 <span className="break-all pr-2 font-mono text-xs font-medium text-foreground-700">{field.key}</span>
                 <FieldValue field={field} onCopied={setStatus} />
               </div>

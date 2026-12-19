@@ -1,15 +1,16 @@
 import { lazy } from 'react';
 import type { RouteObject } from 'react-router-dom';
 
-import AuthenticatedAppShell from '@/app/AuthenticatedAppShell';
 import NotFound from '@/pages/NotFound';
 import LoginPage from '@/pages/login/page';
 import ApplicationRouteBoundary from './ApplicationRouteBoundary';
 import { HomeRoute, LoginRoute, RequireSession } from './RouteGuards';
 import LazyRoute from './LazyRoute';
 
+const AuthenticatedAppShell = lazy(() => import('@/app/AuthenticatedAppShell'));
 const ExplorerPage = lazy(() => import('@/pages/explorer/page'));
 const AccessControlPage = lazy(() => import('@/pages/access-control/page'));
+const ServiceAccountsPage = lazy(() => import('@/pages/access-control/service-accounts/page'));
 const UnsealPage = lazy(() => import('@/pages/unseal/page'));
 const ActivityPage = lazy(() => import('@/pages/activity/page'));
 const HomePage = lazy(() => import('@/pages/home/page'));
@@ -34,7 +35,7 @@ const applicationRoutes: RouteObject[] = [
     element: <LazyRoute><UnwrapPage /></LazyRoute>,
   },
   {
-    element: <RequireSession><AuthenticatedAppShell /></RequireSession>,
+    element: <RequireSession><LazyRoute><AuthenticatedAppShell /></LazyRoute></RequireSession>,
     children: [
       {
         path: '/explorer',
@@ -59,6 +60,10 @@ const applicationRoutes: RouteObject[] = [
       {
         path: '/access-control',
         element: <RequireSession accessControl><LazyRoute><AccessControlPage /></LazyRoute></RequireSession>,
+      },
+      {
+        path: '/access-control/service-accounts',
+        element: <LazyRoute><ServiceAccountsPage /></LazyRoute>,
       },
       {
         path: '/access-control/:section',

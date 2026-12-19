@@ -3,8 +3,12 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"strconv"
+	"strings"
+	"syscall"
 	"time"
 )
 
@@ -12,10 +16,11 @@ const chunkSize = 64 * 1024
 
 // Page is one newest-first slice of matching events.
 type Page struct {
-	Events       []Event   `json:"events"`
-	ScannedBytes int64     `json:"scannedBytes"`
-	Exhausted    bool      `json:"exhausted"`
-	NextBefore   time.Time `json:"nextBefore,omitempty"`
+	Events       []Event    `json:"events"`
+	ScannedBytes int64      `json:"scannedBytes"`
+	Exhausted    bool       `json:"exhausted"`
+	NextBefore   *time.Time `json:"nextBefore,omitempty"`
+	NextCursor   string     `json:"nextCursor,omitempty"`
 }
 
 // Status describes the audit file without reading its contents.
@@ -56,46 +61,97 @@ func (r *Reader) Search(filter Filter, limit int) (Page, error) {
 	}
 
 	page := Page{Events: []Event{}}
-	offset := info.Size()
+	size := info.Size()
+	offset := size
+	inode := fileIdentity(info)
+	if filter.Cursor != "" {
+		cursor, err := parseCursor(filter.Cursor)
+		if err != nil || cursor.inode != inode || cursor.size > size {
+			return page, errStaleCursor
+		}
+		size, offset = cursor.size, cursor.offset
+	}
+	start := offset
 	var carry []byte
-	for offset > 0 && len(page.Events) < limit {
-		if page.ScannedBytes >= r.maxScanBytes {
+	for offset > 0 {
+		remaining := r.maxScanBytes - page.ScannedBytes
+		if remaining == 0 {
+			boundary := offset + int64(len(carry))
+			if boundary >= start {
+				return page, errScanBudget
+			}
+			page.NextCursor = newCursor(inode, size, boundary)
 			return page, nil
 		}
-		size := int64(chunkSize)
-		if offset < size {
-			size = offset
-		}
-		offset -= size
-		chunk := make([]byte, size, int(size)+len(carry))
+		length := min(int64(chunkSize), offset, remaining)
+		offset -= length
+		chunk := make([]byte, length)
 		if _, err := file.ReadAt(chunk, offset); err != nil && !errors.Is(err, io.EOF) {
 			return page, err
 		}
-		page.ScannedBytes += size
+		page.ScannedBytes += length
 		buffer := append(chunk, carry...)
 		lines := bytes.Split(buffer, []byte{'\n'})
-		// The first piece may be the tail of a line that starts in an earlier chunk.
-		carry = append([]byte(nil), lines[0]...)
-		collect(&page, lines[1:], filter, limit)
+		if offset != 0 {
+			carry = append([]byte(nil), lines[0]...)
+		}
+		position := offset + int64(len(buffer))
+		for index := len(lines) - 1; index >= 0; index-- {
+			line := lines[index]
+			position -= int64(len(line))
+			if index == 0 && offset != 0 {
+				break
+			}
+			if event, ok := parseEvent(bytes.TrimSpace(line)); ok && filter.matches(event) {
+				page.Events = append(page.Events, event)
+				page.NextBefore = &event.Time
+				if len(page.Events) == limit {
+					if position > 0 {
+						page.NextCursor = newCursor(inode, size, position)
+					} else {
+						page.Exhausted = true
+					}
+					return page, nil
+				}
+			}
+			position--
+		}
 	}
-	if offset == 0 && len(page.Events) < limit {
-		collect(&page, [][]byte{carry}, filter, limit)
-		page.Exhausted = true
-	}
-	if n := len(page.Events); n > 0 {
-		page.NextBefore = page.Events[n-1].Time
-	}
+	page.Exhausted = true
 	return page, nil
 }
 
-func collect(page *Page, lines [][]byte, filter Filter, limit int) {
-	for i := len(lines) - 1; i >= 0 && len(page.Events) < limit; i-- {
-		line := bytes.TrimSpace(lines[i])
-		if len(line) == 0 {
-			continue
-		}
-		if event, ok := parseEvent(line); ok && filter.matches(event) {
-			page.Events = append(page.Events, event)
-		}
+var errScanBudget = errors.New("audit log record exceeds the scan budget")
+
+var errStaleCursor = errors.New("audit log changed or cursor is invalid; refresh activity")
+
+type scanCursor struct {
+	inode  string
+	size   int64
+	offset int64
+}
+
+func fileIdentity(info os.FileInfo) string {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return info.Name()
 	}
+	return fmt.Sprintf("%d-%d", stat.Dev, stat.Ino)
+}
+
+func newCursor(inode string, size, offset int64) string {
+	return fmt.Sprintf("%s:%d:%d", inode, size, offset)
+}
+
+func parseCursor(value string) (scanCursor, error) {
+	fields := strings.Split(value, ":")
+	if len(fields) != 3 {
+		return scanCursor{}, errStaleCursor
+	}
+	size, sizeErr := strconv.ParseInt(fields[1], 10, 64)
+	offset, offsetErr := strconv.ParseInt(fields[2], 10, 64)
+	if sizeErr != nil || offsetErr != nil || offset <= 0 || offset > size {
+		return scanCursor{}, errStaleCursor
+	}
+	return scanCursor{inode: fields[0], size: size, offset: offset}, nil
 }

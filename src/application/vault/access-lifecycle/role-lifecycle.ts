@@ -106,7 +106,7 @@ export async function loadRoleLifecycleSnapshot(
   );
   const authMounts = await optionalList(
     () => gateway.listAuthMounts(session, signal),
-    'Userpass mounts could not be fully listed.',
+    'Auth mounts could not be fully listed.',
     reasons,
   );
   const accounts = (
@@ -120,7 +120,22 @@ export async function loadRoleLifecycleSnapshot(
       ),
     )
   ).flat();
+  const services = await mapWithConcurrency(
+    authMounts.filter(({ type }) => type === 'approle'),
+    4,
+    async (mount) => {
+      const assignments = await optionalList(
+        () => gateway.listAppRoleAssignments?.(session, mount.path, signal) ?? Promise.reject(new VaultError('unavailable')),
+        `AppRoles at auth/${mount.path} could not be fully listed.`,
+        reasons,
+      );
+      return assignments.filter((role) => policyName && role.policies.includes(policyName)).map((role): RoleDependency => ({
+        kind: 'service-account', id: `${mount.path}/${role.name}`, name: role.name,
+      }));
+    },
+  );
   const dependencies = uniqueDependencies([
+    ...services.flat(),
     ...accounts.flatMap((account): readonly RoleDependency[] => (
       policyName && account.tokenPolicies.includes(policyName)
         ? [{
@@ -312,7 +327,7 @@ export function buildDeleteRolePlan(
     throw new Error('Role dependencies must be completely visible before deletion.');
   }
   if (snapshot.dependencies.length > 0) {
-    throw new Error('The role is still attached to users or groups.');
+    throw new Error('The role is still attached to users, groups or service accounts.');
   }
   return {
     id: `role-delete:${policy.name}`,

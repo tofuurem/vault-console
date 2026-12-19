@@ -51,6 +51,9 @@ function DomainFields({ form, errors, onChange }: { readonly form: RoleFormState
         disabled={form.allowAnyName}
         monospace
       />
+      <Input label="CSR subject attribute OIDs" value={form.extraNamesFromCsr ?? ''}
+        onChange={(event) => onChange({ extraNamesFromCsr: event.target.value })}
+        hint="Vault 2.1.1+ · comma-separated OIDs preserved when signing a CSR." monospace />
       <div className="grid gap-x-4 sm:grid-cols-2">
         <CheckboxField label="Subdomains" description="app.example.com for example.com" checked={form.allowSubdomains} onChange={(allowSubdomains) => onChange({ allowSubdomains })} disabled={form.allowAnyName} />
         <CheckboxField label="Bare domains" description="example.com itself" checked={form.allowBareDomains} onChange={(allowBareDomains) => onChange({ allowBareDomains })} disabled={form.allowAnyName} />
@@ -93,6 +96,9 @@ function KeyAndLifetimeFields({ form, errors, onChange }: { readonly form: RoleF
 function UsageFields({ form, onChange }: { readonly form: RoleFormState; readonly onChange: Patch }) {
   return (
     <FormSection title="Usage and subject">
+      <Input label="CSR subject attribute OIDs" value={form.extraNamesFromCsr ?? ''}
+        onChange={(event) => onChange({ extraNamesFromCsr: event.target.value })}
+        hint="Vault 2.1.1+ · comma-separated OIDs preserved when signing a CSR." monospace />
       <div className="grid gap-x-4 sm:grid-cols-2">
         <CheckboxField label="Server authentication" description="TLS servers" checked={form.serverFlag} onChange={(serverFlag) => onChange({ serverFlag })} />
         <CheckboxField label="Client authentication" description="Mutual TLS clients" checked={form.clientFlag} onChange={(clientFlag) => onChange({ clientFlag })} />

@@ -204,6 +204,7 @@ export interface PkiRole {
   readonly noStore: boolean;
   readonly requireCn: boolean;
   readonly extKeyUsage: readonly string[];
+  readonly extraNamesFromCsr?: readonly string[];
   readonly organization: readonly string[];
   readonly ou: readonly string[];
 }

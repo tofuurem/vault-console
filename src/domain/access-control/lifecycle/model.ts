@@ -171,7 +171,7 @@ export interface GroupLifecycleSnapshot {
 }
 
 export interface RoleDependency {
-  readonly kind: 'user' | 'group';
+  readonly kind: 'user' | 'group' | 'service-account';
   readonly id: string;
   readonly name: string;
 }

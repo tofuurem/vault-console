@@ -53,6 +53,7 @@ export type SecretAccessIdentity =
 
 export interface SecretAccessUser {
   readonly username: string;
+  readonly kind?: 'service-account';
   readonly mount: string;
   readonly tokenPolicies: readonly string[];
   readonly noDefaultPolicy: boolean;
@@ -67,7 +68,7 @@ export type SecretAccessGap =
       readonly reason: SecretAccessSourceReason;
     }
   | {
-      readonly source: 'userpass-mount';
+      readonly source: 'userpass-mount' | 'approle-mount';
       readonly id: string;
       readonly reason: SecretAccessSourceReason;
     }
@@ -78,6 +79,7 @@ export type SecretAccessGap =
     };
 
 export interface SecretAccessInput {
+  readonly caseInsensitiveDeny?: boolean;
   readonly mount: string;
   readonly path: string;
   readonly users: readonly SecretAccessUser[];
@@ -100,7 +102,7 @@ export type SecretAccessVia =
       readonly roleName?: string;
     };
 
-export type SecretAccessSubjectKind = 'user' | 'group' | 'role';
+export type SecretAccessSubjectKind = 'user' | 'group' | 'role' | 'service-account';
 
 export interface SecretAccessSubject {
   readonly kind: SecretAccessSubjectKind;
@@ -117,6 +119,7 @@ export interface SecretAccessSubject {
 }
 
 export interface SecretAccessReport {
+  readonly serviceAccounts?: readonly SecretAccessSubject[];
   readonly users: readonly SecretAccessSubject[];
   readonly groups: readonly SecretAccessSubject[];
   readonly roles: readonly SecretAccessSubject[];
@@ -134,6 +137,7 @@ interface PolicyAttachment {
 }
 
 interface SecretEndpoints {
+  readonly caseInsensitiveDeny?: boolean;
   readonly data: string;
   readonly delete: string;
   readonly destroy: string;
@@ -206,23 +210,23 @@ function capabilitySources(
 }
 
 function listSources(endpoints: SecretEndpoints, rules: readonly PolicyRule[]): readonly PolicySource[] {
-  return endpoints.list.flatMap((path) => capabilitySources(resolvePolicyAccess(path, rules), ['list']));
+  return endpoints.list.flatMap((path) => capabilitySources(resolvePolicyAccess(path, rules, endpoints.caseInsensitiveDeny), ['list']));
 }
 
 function grantedCapabilities(
   endpoints: SecretEndpoints,
   rules: readonly PolicyRule[],
 ): ReadonlyMap<SecretAccessCapability, readonly PolicySource[]> {
-  const data = resolvePolicyAccess(endpoints.data, rules);
+  const data = resolvePolicyAccess(endpoints.data, rules, endpoints.caseInsensitiveDeny);
   const sources: Record<SecretAccessCapability, readonly PolicySource[]> = {
     read: capabilitySources(data, ['read']),
     write: capabilitySources(data, ['create', 'update']),
     delete: [
       ...capabilitySources(data, ['delete']),
-      ...capabilitySources(resolvePolicyAccess(endpoints.delete, rules), ['update']),
+      ...capabilitySources(resolvePolicyAccess(endpoints.delete, rules, endpoints.caseInsensitiveDeny), ['update']),
     ],
     list: listSources(endpoints, rules),
-    destroy: capabilitySources(resolvePolicyAccess(endpoints.destroy, rules), ['update']),
+    destroy: capabilitySources(resolvePolicyAccess(endpoints.destroy, rules, endpoints.caseInsensitiveDeny), ['update']),
   };
   return new Map(
     SECRET_ACCESS_CAPABILITIES
@@ -325,7 +329,7 @@ function userSubjects(
     .filter((user) => user.identity.status !== 'available' || !user.identity.entity.disabled)
     .map((user) => evaluateSubject(
       {
-        kind: 'user',
+        kind: user.kind ?? 'user',
         id: `${user.mount}:${user.username}`,
         label: user.username,
         detail: `auth/${user.mount}`,
@@ -416,7 +420,7 @@ function policyGaps(
  */
 export function resolveSecretAccess(input: SecretAccessInput): SecretAccessReport {
   const policiesByName = new Map(input.policies.map((policy) => [policy.name, policy]));
-  const endpoints = secretAccessEndpoints(input.mount, input.path);
+  const endpoints = { ...secretAccessEndpoints(input.mount, input.path), caseInsensitiveDeny: input.caseInsensitiveDeny };
   const groupsKnown = !input.gaps.some((gap) => gap.source === 'groups');
   const subjects = [
     ...userSubjects(input, policiesByName, endpoints, groupsKnown),
@@ -427,7 +431,9 @@ export function resolveSecretAccess(input: SecretAccessInput): SecretAccessRepor
   const gaps = new Map(
     [...input.gaps, ...policyGaps(subjects, policiesByName)].map((gap) => [gapKey(gap), gap]),
   );
+  const services = granted.filter((subject) => subject.kind === 'service-account').sort(bySubjectLabel);
   return {
+    ...(services.length > 0 ? { serviceAccounts: services } : {}),
     users: granted.filter((subject) => subject.kind === 'user').sort(bySubjectLabel),
     groups: granted.filter((subject) => subject.kind === 'group').sort(bySubjectLabel),
     roles: granted.filter((subject) => subject.kind === 'role').sort(bySubjectLabel),

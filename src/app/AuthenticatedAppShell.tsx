@@ -24,6 +24,8 @@ import SealedVaultBanner from '@/components/feature/SealedVaultBanner';
 import SessionExpiryBanner from '@/components/feature/SessionExpiryBanner';
 import Sidebar from '@/components/feature/Sidebar';
 import TopBar from '@/components/feature/TopBar';
+import type { KvV2Mount } from '@/domain/vault/contracts';
+import ManageKvMountDialog from '@/components/feature/ManageKvMountDialog';
 import Drawer from '@/components/base/Drawer';
 import type { AuthenticatedShellContextValue } from './authenticated-shell';
 import { useEngineNavigation } from './useEngineNavigation';
@@ -55,9 +57,11 @@ function AuthenticatedWorkspace() {
   const runtimeConfig = useRuntimeConfig();
   const navigate = useNavigate();
   const location = useLocation();
+  useWorkspaceTitle(location.pathname, runtimeConfig.environmentName);
   const vault = useVaultSession();
   const toast = useToast();
   const shortcuts = useShortcuts();
+  const [managedMount, manageMount] = useState<KvV2Mount>();
   const navigationHistory = useNavigationHistory();
   const queryClient = useQueryClient();
   const session = vault.session!;
@@ -92,13 +96,13 @@ function AuthenticatedWorkspace() {
     leaseKey: `${session.expiresAt ?? ''}:${session.renewedAt ?? ''}`,
     renew: vault.renewSession,
   });
-  const [mountsState, refreshMounts] = useKvMounts(session);
+  const engineNavigation = useEngineNavigation();
+  const [mountsState, refreshMounts] = useKvMounts(session, engineNavigation.sharedMounts);
   const [vaultSealed, dismissSealedNotice] = useVaultSealedSignal();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [createMountOpen, setCreateMountOpen] = useState(false);
-  const openCreateMount = useCallback(() => setCreateMountOpen(true), []);
-  const engineNavigation = useEngineNavigation(refreshMounts);
+
   const mounts = mountsState.data ?? NO_MOUNTS;
   const explorer = matchPath('/explorer/:mount/*', location.pathname);
   const activeMount = explorer?.params.mount ? decodeURIComponent(explorer.params.mount) : '';
@@ -135,7 +139,7 @@ function AuthenticatedWorkspace() {
     activeMount,
     showAccessControl,
     refreshMounts,
-    onCreateMount: openCreateMount,
+    onCreateMount: () => setCreateMountOpen(true),
     onOpenPath: openNavigationPath,
     engines: engineNavigation.engines,
     onEnableEngine: engineNavigation.openEnable,
@@ -144,7 +148,10 @@ function AuthenticatedWorkspace() {
   const context: AuthenticatedShellContextValue = {
     mountsState,
     refreshMounts,
+    manageMount,
     engines: engineNavigation.loaded ? engineNavigation.engines : undefined,
+    enginesError: engineNavigation.error,
+    refreshEngines: engineNavigation.refresh,
     onEnableEngine: engineNavigation.openEnable,
   };
 
@@ -195,18 +202,14 @@ function AuthenticatedWorkspace() {
         onRenew={renewSession}
       />
       {vaultSealed && <SealedVaultBanner onDismiss={dismissSealedNotice} />}
-      {accessNotice && (
-        <div className="flex items-center gap-2 border-b border-warning-200 bg-warning-50 px-4 py-1.5 text-xs text-warning-700" role="status">
-          <i className="ri-shield-user-line shrink-0 text-sm" aria-hidden="true" />
-          <span>Your Vault policy does not allow access-control administration.</span>
-        </div>
-      )}
+      {accessNotice && <AccessNotice />}
       <div className="relative flex min-h-0 flex-1">
         <Sidebar
           {...sidebarNavigation}
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((current) => !current)}
-          onMountSelect={(mount) => navigate(`/explorer/${encodeURIComponent(mount)}`)}
+          onMountSelect={(mount) => navigate(explorerRoute(mount))}
+          onMountManage={manageMount}
           onCreateMount={() => setCreateMountOpen(true)}
           onAccessCenterSelect={() => navigate('/access-control/users')}
           onActivitySelect={() => navigate('/activity')}
@@ -228,6 +231,7 @@ function AuthenticatedWorkspace() {
             collapsed={false}
             onToggleCollapse={() => {}}
             onMountSelect={closeNavigationThen((mount: string) => navigate(`/explorer/${encodeURIComponent(mount)}`))}
+            onMountManage={closeNavigationThen(manageMount)}
             onCreateMount={closeNavigationThen(() => setCreateMountOpen(true))}
             onAccessCenterSelect={closeNavigationThen(() => navigate('/access-control/users'))}
             onActivitySelect={closeNavigationThen(() => navigate('/activity'))}
@@ -247,10 +251,33 @@ function AuthenticatedWorkspace() {
             navigate(`/explorer/${encodeURIComponent(mount)}`);
           }}
         />
+        {managedMount && <ManageKvMountDialog mount={managedMount} onClose={() => manageMount(undefined)} />}
         {engineNavigation.dialog}
         <CommandPalette />
         <ShortcutHelp />
       </div>
     </div>
   );
+}
+
+function AccessNotice() {
+  return (
+    <div className="flex items-center gap-2 border-b border-warning-200 bg-warning-50 px-4 py-1.5 text-xs text-warning-700" role="status">
+      <i className="ri-shield-user-line shrink-0 text-sm" aria-hidden="true" />
+      <span>Your Vault policy does not allow access-control administration.</span>
+    </div>
+  );
+}
+
+
+function useWorkspaceTitle(pathname: string, environment: string) {
+  useEffect(() => {
+    const section = pathname.split('/')[1];
+    const labels: Readonly<Record<string, string>> = {
+      home: 'Overview', explorer: 'KV Explorer', engines: 'Secrets engines',
+      'access-control': 'Access Center', activity: 'Activity',
+    };
+    document.title = [environment, labels[section], 'Vault Console'].filter(Boolean).join(' · ');
+    return () => { document.title = 'Vault Console'; };
+  }, [pathname, environment]);
 }

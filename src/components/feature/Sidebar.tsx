@@ -18,6 +18,7 @@ interface SidebarProps {
   readonly activeMount: string;
   readonly activePath: string;
   readonly onMountSelect: (mount: string) => void;
+  readonly onMountManage?: (mount: KvV2Mount) => void;
   readonly onCreateMount?: () => void;
   /** Non-KV secrets engines; KV v2 mounts are listed separately. */
   readonly engines?: readonly SecretEngine[];
@@ -208,6 +209,7 @@ function SidebarHeader({
   onToggleCollapse,
 }: {
   readonly mobile: boolean;
+  readonly onMountManage?: (mount: KvV2Mount) => void;
   readonly onCreateMount?: () => void;
   readonly onToggleCollapse: () => void;
 }) {
@@ -242,14 +244,15 @@ function MountList({
   mounts,
   activeMount,
   onMountSelect,
+  onMountManage,
   mobile,
-}: Pick<SidebarProps, 'mounts' | 'activeMount' | 'onMountSelect'> & { readonly mobile: boolean }) {
+}: Pick<SidebarProps, 'mounts' | 'activeMount' | 'onMountSelect' | 'onMountManage'> & { readonly mobile: boolean }) {
   if (mounts.length === 0) {
     return <p className="px-3 py-4 text-xs leading-5 text-foreground-500">No visible KV v2 mounts.</p>;
   }
   return mounts.map((mount) => (
+    <div key={mount.path} className="flex items-center">
     <button
-      key={mount.path}
       type="button"
       aria-label={`Open ${mount.path} mount`}
       aria-current={activeMount === mount.path ? 'page' : undefined}
@@ -260,6 +263,8 @@ function MountList({
       <span className={`${wideOnly(mobile)} min-w-0 flex-1 truncate font-mono`}>{mount.path}/</span>
       <span className={`${wideOnly(mobile)} rounded bg-background-200 px-1 py-0.5 font-mono text-[10px] text-foreground-600`}>v2</span>
     </button>
+    {onMountManage && <button type="button" aria-label={`Manage storage ${mount.path}`} onClick={() => onMountManage(mount)} className="mr-1 h-8 w-8 shrink-0 rounded text-foreground-500 hover:bg-background-200 focus-visible:ring-2 focus-visible:ring-primary-400"><i className="ri-settings-3-line" aria-hidden="true" /></button>}
+    </div>
   ));
 }
 
@@ -405,6 +410,7 @@ export default function Sidebar(props: SidebarProps) {
     serverUrl,
     activeMount,
     onMountSelect,
+    onMountManage,
     onCreateMount,
     engines = [],
     activeEngine,
@@ -447,7 +453,7 @@ export default function Sidebar(props: SidebarProps) {
       <SidebarHeader mobile={mobile} onCreateMount={onCreateMount} onToggleCollapse={onToggleCollapse} />
 
       <nav className="flex-1 overflow-y-auto py-1" aria-label="Secret mounts">
-        <MountList mounts={mounts} activeMount={activeMount} onMountSelect={onMountSelect} mobile={mobile} />
+        <MountList mounts={mounts} activeMount={activeMount} onMountSelect={onMountSelect} onMountManage={onMountManage} mobile={mobile} />
 
         {onPathSelect && (
           <>

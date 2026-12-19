@@ -31,6 +31,8 @@ function errorForStatus(status: number): VaultError {
   if (status === 401) return new VaultError('session-expired', { status });
   if (status === 403) return new VaultError('authorization', { status });
   if (status === 404) return new VaultError('not-found', { status });
+  if (status === 409) return new VaultError('conflict', { status });
+  if (status === 422) return new VaultError('invalid-response', { status });
   if (status === 400) return new VaultError('invalid-request', { status });
   return new VaultError('unavailable', { status });
 }
@@ -87,7 +89,7 @@ export class AuditHttpAdapter implements AuditGateway {
       actor: filter.actor?.trim(),
       outcome: filter.outcome,
       routine: filter.showRoutine ? 'show' : undefined,
-      before,
+      ...(before?.includes(":") && /^-?\d+-\d+:/.test(before) ? { cursor: before } : { before }),
     };
     Object.entries(params).forEach(([key, value]) => {
       if (value) url.searchParams.set(key, value);
@@ -97,6 +99,7 @@ export class AuditHttpAdapter implements AuditGateway {
       events: asArray(body.events).map(eventFrom),
       scannedBytes: asNumber(body.scannedBytes),
       exhausted: asBoolean(body.exhausted),
+      nextCursor: optionalString(body.nextCursor),
       nextBefore: optionalString(body.nextBefore),
     };
   }

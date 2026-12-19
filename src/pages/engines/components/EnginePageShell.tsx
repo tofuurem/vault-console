@@ -66,6 +66,7 @@ export default function EnginePageShell({
               const active = tab.key === activeTab;
               return (
                 <button
+                  ref={active ? (node) => node?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) : undefined}
                   key={tab.key}
                   type="button"
                   aria-current={active ? 'page' : undefined}

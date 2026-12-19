@@ -17,7 +17,7 @@
 
 ## Требования
 
-- HashiCorp Vault с доступным HTTP API; проверено с Community `1.21.3` и `2.0.3`;
+- HashiCorp Vault с доступным HTTP API; матрица Community `2.1.2` и `2.2.2`;
 - существующий KV v2 mount или права на его создание;
 - `userpass` auth method для управления пользователями;
 - Docker и Docker Compose v2;
@@ -631,6 +631,27 @@ Overview, список Secrets engines в сайдбаре и открытие `
 Vault mutations (включённые или отключённые engines, выпущенные сертификаты и
 credentials, permanent delete, unseal) откат образа не отменяет.
 
+### Обновление с 0.10.0 до 0.11.0
+
+Сборка консоли использует действующие данные Vault. CI проверяет Vault Community
+2.2.2 как основную версию и 2.1.2 как поддерживаемую. Обновление сервера Vault
+выполняйте по документации HashiCorp для используемого storage backend и seal.
+
+- **Удаление KV.** В Overview, боковой панели или Explorer выберите Manage
+  storage. Удаление включает ключи, все версии, метаданные и настройки.
+  Оператору нужно `delete` на точном `sys/mounts/<path>` и видимость самого
+  хранилища. Введите `DELETE <path>/` для подтверждения. Перед повторным
+  использованием пути проверьте сохранившиеся ACL-политики.
+- **AppRole.** Включите AppRole в Vault и откройте Access Center → Service
+  accounts. Выберите auth mount, задайте роль и существующие ACL-политики
+  или добавьте прямой KV-доступ, проверьте Review и примените изменения.
+  Выдавайте отдельный Secret ID на потребителя. Передайте Role ID и wrapping
+  token раздельно. При ротации подтвердите работу новой выдачи перед отзывом
+  старой. Пример делегирования находится в
+  [политике AppRole](deploy/vault-console-approle-policy.hcl.example).
+- **Activity.** Соберите и разверните оба сервиса из одного образа 0.11.0.
+  Пагинация журнала использует позицию в файле. После ротации обновите Activity.
+
 ## Локальная разработка
 
 ```bash
@@ -653,10 +674,10 @@ npm run build
 npm run audit:production
 npm run audit
 npm run test:container
-VAULT_TEST_IMAGE=hashicorp/vault:2.0.3 npm run test:vault
-VAULT_TEST_IMAGE=hashicorp/vault:1.21.3 npm run test:vault
-VAULT_TEST_IMAGE=hashicorp/vault:2.0.3 npm run test:e2e
-VAULT_TEST_IMAGE=hashicorp/vault:1.21.3 npm run test:e2e
+VAULT_TEST_IMAGE=hashicorp/vault:2.2.2 npm run test:vault
+VAULT_TEST_IMAGE=hashicorp/vault:2.1.2 npm run test:vault
+VAULT_TEST_IMAGE=hashicorp/vault:2.2.2 npm run test:e2e
+VAULT_TEST_IMAGE=hashicorp/vault:2.1.2 npm run test:e2e
 ```
 
 Интеграционные и браузерные проверки создают одноразовый Vault и требуют
@@ -665,7 +686,7 @@ Docker. Для первого E2E-запуска может понадобить
 
 GitHub Actions запускает тот же locked-install quality/coverage/build/audit
 набор, integration matrix и production-container Chromium E2E matrix. Vault
-2.0.3 обозначен основным окружением, а 1.21.3 — compatibility-контуром;
+2.2.2 обозначен основным окружением, а 2.1.2 — compatibility-контуром;
 Playwright traces и screenshots выгружаются только при падении.
 
 ## Диагностика

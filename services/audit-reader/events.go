@@ -117,6 +117,7 @@ func isRoutine(event Event) bool {
 
 // Filter narrows events; empty fields match everything.
 type Filter struct {
+	Cursor      string
 	Before      time.Time
 	Text        string
 	Operation   string

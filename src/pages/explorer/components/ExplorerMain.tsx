@@ -50,6 +50,7 @@ interface ExplorerMainProps {
   readonly onRetrySecret: () => void;
   readonly onCreateSecret?: () => void;
   readonly onOpenExactPath?: (path: string) => void;
+  readonly onManageMount?: () => void;
   readonly onConfigureMount?: () => void;
   readonly onViewSecret?: () => void;
   readonly onEditSecret?: () => void;
@@ -409,7 +410,7 @@ function ExplorerDirectory(props: ExplorerDirectoryProps) {
   const { selectionModel, onBulkSoftDelete, onBulkDestroy, onBulkPermanentDelete } = props;
   const { selectedPaths } = selectionModel;
   return (
-    <section aria-labelledby="directory-heading" className="flex min-w-0 flex-1 flex-col">
+    <section aria-labelledby="directory-heading" className="flex min-w-0 flex-1 flex-col overflow-y-auto">
       <ExplorerDirectoryHeader {...props} />
       <BulkToolbar
         selectedCount={selectedPaths.length}
@@ -439,6 +440,7 @@ function ExplorerDirectoryHeader({
   onNavigateToBreadcrumb,
   onRefresh,
   onOpenExactPath,
+  onManageMount,
   onConfigureMount,
   onCreateSecret,
   searchModel,
@@ -473,6 +475,7 @@ function ExplorerDirectoryHeader({
           <Tooltip content={clipboard.copiedTarget === 'path' ? 'Path copied' : 'Copy logical path'}><button type="button" aria-label="Copy logical path" onClick={() => void clipboard.copy(`${mount}/${currentPath}`, 'path')} className="flex h-11 w-11 items-center justify-center rounded-md text-foreground-400 hover:bg-background-100 hover:text-foreground-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:h-7 sm:w-7"><i className={`${clipboard.copiedTarget === 'path' ? 'ri-check-line text-success-600' : 'ri-file-copy-line'} text-sm`} aria-hidden="true" /></button></Tooltip>
           <Tooltip content={clipboard.copiedTarget === 'cli' ? 'CLI command copied' : 'Copy Vault CLI command'}><button type="button" aria-label="Copy Vault CLI command" onClick={() => void clipboard.copy(`vault kv list -mount=${mount} ${currentPath || '/'}`, 'cli')} className="flex h-11 w-11 items-center justify-center rounded-md text-foreground-400 hover:bg-background-100 hover:text-foreground-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:h-7 sm:w-7"><i className={`${clipboard.copiedTarget === 'cli' ? 'ri-check-line text-success-600' : 'ri-terminal-line'} text-sm`} aria-hidden="true" /></button></Tooltip>
           {onOpenExactPath && !denied && <Button size="sm" onClick={() => setExactPathOpen((open) => !open)} aria-expanded={exactPathOpen} aria-label="Open exact path"><i className="ri-route-line" aria-hidden="true" /><span className="hidden sm:inline">Open exact path</span></Button>}
+          {onManageMount && <Button size="sm" onClick={onManageMount}>Manage storage</Button>}
           {onConfigureMount && <Button size="sm" onClick={onConfigureMount} aria-label="Configure mount"><i className="ri-settings-3-line" aria-hidden="true" /><span className="hidden sm:inline">Configure mount</span></Button>}
           {onCreateSecret && <Button size="sm" variant="primary" onClick={onCreateSecret}><i className="ri-add-line" aria-hidden="true" />Create secret</Button>}
         </div>
@@ -526,7 +529,7 @@ function ExplorerDirectoryBody(props: ExplorerDirectoryProps) {
       />
     );
   }
-  return <div className="flex-1 overflow-y-auto">{content}</div>;
+  return <div className="flex-1">{content}</div>;
 }
 
 function DirectoryError({

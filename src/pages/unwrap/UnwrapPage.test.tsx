@@ -47,6 +47,30 @@ function renderUnwrap(gateway: VaultWrappingGateway) {
 }
 
 describe('UnwrapPage', () => {
+  it('checks the expected AppRole issuance path before consuming a token', async () => {
+    const user = userEvent.setup();
+    const gateway = gatewayMock();
+    const creationPath = 'auth/build/role/deploy/secret-id';
+    gateway.lookupWrappingToken.mockResolvedValueOnce({ creationPath, creationTime: new Date().toISOString(), ttlSeconds: 300 });
+    gateway.unwrapSecret.mockResolvedValueOnce({
+      fields: unwrappedSecretFields({ secret_id: 'app-secret', secret_id_accessor: 'issuance-accessor' }),
+    });
+    renderUnwrap(gateway);
+    await user.type(screen.getByLabelText('Wrapping token'), TOKEN);
+    await user.click(screen.getByRole('button', { name: 'Check token' }));
+    const source = await screen.findByLabelText('Expected AppRole issuance path');
+    const open = screen.getByRole('button', { name: 'Open secret' });
+    expect(open).toBeDisabled();
+    await user.type(source, 'auth/build/role/other/secret-id');
+    expect(open).toBeDisabled();
+    expect(gateway.unwrapSecret).not.toHaveBeenCalled();
+    await user.clear(source);
+    await user.type(source, creationPath);
+    await user.click(open);
+    expect(await screen.findByRole('button', { name: 'Reveal Secret ID' })).toBeVisible();
+    expect(document.body).not.toHaveTextContent('issuance-accessor');
+  });
+
   it('checks the token first, then unwraps once and shows masked values with reveal and copy', async () => {
     const user = userEvent.setup();
     const gateway = gatewayMock();

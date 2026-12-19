@@ -22,10 +22,17 @@ export default function PasswordHandoff({
   passwordLabel = 'Created user password',
 }: PasswordHandoffProps) {
   const [visible, setVisible] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const [copied, setCopied] = useState<'username' | 'password' | 'both' | null>(null);
   const copy = async (kind: 'username' | 'password' | 'both', value: string) => {
-    await navigator.clipboard.writeText(value);
-    setCopied(kind);
+    setCopyError(false);
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+    } catch {
+      setCopied(null);
+      setCopyError(true);
+    }
   };
 
   return (
@@ -74,6 +81,7 @@ export default function PasswordHandoff({
           </dd>
         </dl>
 
+        {copyError && <p role="alert" className="mt-2 text-xs">Clipboard unavailable. Reveal the password to copy it manually.</p>}
         <div className="mt-3 flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="secondary" onClick={() => copy('both', `Username: ${username}\nPassword: ${password}`)}>
             <i className="ri-file-copy-line" aria-hidden="true" /> {copied === 'both' ? 'Copied handoff' : 'Copy both'}

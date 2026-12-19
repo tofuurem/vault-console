@@ -1,11 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useDisableEngine, useEngineTune, useTuneEngine } from '@/application/engines/useSecretEngines';
+import { useEngineTune, useTuneEngine } from '@/application/engines/useSecretEngines';
 import { useToast } from '@/application/notifications/ToastContext';
 import Button from '@/components/base/Button';
 import ContentSkeleton from '@/components/base/ContentSkeleton';
 import Drawer from '@/components/base/Drawer';
+import DeleteMountForm from '@/components/feature/DeleteMountForm';
 import { Input, Textarea } from '@/components/base/Input';
 import {
   durationError,
@@ -22,48 +23,9 @@ interface EngineSettingsDrawerProps {
   readonly onClose: () => void;
 }
 
-function DisableEngineSection({ engine, onDisabled }: { readonly engine: SecretEngine; readonly onDisabled: () => void }) {
-  const [typed, setTyped] = useState('');
-  const mutation = useDisableEngine(engine.path);
-  const confirmed = typed.trim() === engine.path;
-  const error = mutation.isError ? normalizeVaultError(mutation.error) : undefined;
-  return (
-    <section aria-labelledby="engine-danger-title" className="space-y-3 rounded-lg border border-danger-200 bg-danger-50/50 p-3">
-      <div>
-        <h4 id="engine-danger-title" className="text-xs font-semibold text-danger-700">Disable engine</h4>
-        <p className="mt-1 text-xs leading-5 text-foreground-600">
-          Vault revokes every lease issued by <span className="font-mono">{engine.path}/</span> and deletes all of its
-          data and configuration. This cannot be undone.
-        </p>
-      </div>
-      <form
-        className="space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (confirmed) mutation.mutate(undefined, { onSuccess: onDisabled });
-        }}
-      >
-        <Input
-          label={`Type ${engine.path} to confirm`}
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          monospace
-        />
-        {error && (
-          <p role="alert" className="text-xs text-danger-700">{describeVaultError(error)}</p>
-        )}
-        <Button type="submit" size="sm" variant="danger" disabled={!confirmed} loading={mutation.isPending}>
-          Disable {engine.path}
-        </Button>
-      </form>
-    </section>
-  );
-}
-
 /** Tune lease limits and description, or disable the mount entirely. */
 export default function EngineSettingsDrawer({ engine, open, onClose }: EngineSettingsDrawerProps) {
+  const deleting = useRef(false);
   const navigate = useNavigate();
   const toast = useToast();
   const tune = useEngineTune(engine.path, open);
@@ -103,7 +65,7 @@ export default function EngineSettingsDrawer({ engine, open, onClose }: EngineSe
   };
 
   return (
-    <Drawer open={open} onClose={onClose} title={`${engine.path}/ settings`} width="480px">
+    <Drawer open={open} onClose={() => { if (!deleting.current) onClose(); }} title={`${engine.path}/ settings`} width="480px">
       <div className="space-y-5 p-4">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
           <dt className="text-foreground-500">Type</dt>
@@ -164,10 +126,12 @@ export default function EngineSettingsDrawer({ engine, open, onClose }: EngineSe
           </form>
         )}
 
-        <DisableEngineSection
+        <DeleteMountForm
           key={`${engine.path}-${String(open)}`}
-          engine={engine}
-          onDisabled={() => {
+          target={engine}
+          enabled={open}
+          onPendingChange={(pending) => { deleting.current = pending; }}
+          onDeleted={() => {
             toast.success(`Disabled ${engine.path}/.`);
             onClose();
             navigate('/home', { replace: true });
