@@ -75,11 +75,11 @@ bundle.
 
 ## Опубликованный образ
 
-Образ версии `0.10.0` опубликован для `linux/amd64` и `linux/arm64`. Для
+Образ версии `0.11.0` опубликован для `linux/amd64` и `linux/arm64`. Для
 воспроизводимого развёртывания используйте immutable digest:
 
 ```text
-zot.rabbit666.dev/vault-console:0.10.0@sha256:8fb32e84542061ef8b6be365d92a58f694cd80757c9fab2743b6bb51e6382e82
+zot.rabbit666.dev/vault-console:0.11.0@sha256:16de8cdc21a63d382272c744c912ae62721feede0b4af7c6d4d41140d204abe6
 ```
 
 ## Документация
