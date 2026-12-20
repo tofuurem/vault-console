@@ -62,6 +62,7 @@ function authGateway(options: {
 }
 
 function kvGateway(options: { denied?: boolean } = {}): KvV2Gateway {
+  let deletionTime: string | undefined;
   return {
     listMounts: vi.fn(async () => [{ path: 'applications', accessor: 'kv_apps', description: 'Application secrets', version: 2 as const }]),
     createKvV2Mount: vi.fn(async () => undefined),
@@ -93,7 +94,7 @@ function kvGateway(options: { denied?: boolean } = {}): KvV2Gateway {
       deleteVersionAfter: '0s',
       customMetadata: {},
       versions: [
-        { version: 2, createdTime: '2026-07-21T12:00:00Z', destroyed: false },
+        { version: 2, createdTime: '2026-07-21T12:00:00Z', destroyed: false, deletionTime },
         { version: 1, createdTime: '2026-07-20T12:00:00Z', destroyed: false },
       ],
     })),
@@ -105,9 +106,9 @@ function kvGateway(options: { denied?: boolean } = {}): KvV2Gateway {
       deleteVersionAfter: '0s',
     })),
     updateMountConfig: vi.fn(async () => undefined),
-    deleteLatestSecret: vi.fn(async () => undefined),
+    deleteLatestSecret: vi.fn(async () => { deletionTime = new Date().toISOString(); }),
     deleteVersions: vi.fn(async () => undefined),
-    undeleteVersions: vi.fn(async () => undefined),
+    undeleteVersions: vi.fn(async () => { deletionTime = undefined; }),
     destroyVersions: vi.fn(async () => undefined),
     deleteMetadata: vi.fn(async () => undefined),
   };

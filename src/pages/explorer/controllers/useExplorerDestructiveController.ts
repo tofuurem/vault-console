@@ -7,6 +7,8 @@ import { useKvV2Gateway } from '@/application/vault/KvV2GatewayContext';
 import { useVaultSession } from '@/application/vault/VaultSessionContext';
 import { kvActionPaths } from '@/application/vault/useKvActionPermissions';
 import { normalizeVaultError, VaultError } from '@/domain/vault/errors';
+import type { KvV2SecretHistory } from '@/domain/vault/contracts';
+import { readableVersion, versionState } from '@/domain/vault/kv-version-state';
 import { directoryPathForSecret, explorerRoute } from '@/router/explorer-route';
 import type { KvDestructiveAction } from '../components/DestructionConfirm';
 
@@ -22,6 +24,20 @@ interface ExplorerDestructiveControllerOptions {
   readonly selectedPath: string | null;
   readonly refreshPath: (mount: string, path: string) => Promise<void>;
   readonly clearSelection: () => void;
+}
+
+// DELETE /data has no version in its response. A writer may already have
+// advanced currentVersion by the time we can read metadata again.
+function verifiedDeletion(before: KvV2SecretHistory, after: KvV2SecretHistory) {
+  const candidate = before.versions.find((item) => item.version === before.currentVersion);
+  if (!candidate || !readableVersion(candidate) || before.createdTime !== after.createdTime) return;
+  const changes = after.versions.filter((item) => item.version >= candidate.version
+    && versionState(item) === 'deleted');
+  const [deleted] = changes;
+  if (changes.length === 1 && deleted.version === candidate.version
+    && deleted.createdTime === candidate.createdTime && deleted.deletionTime !== candidate.deletionTime) {
+    return deleted.version;
+  }
 }
 
 export function useExplorerDestructiveController({
@@ -103,14 +119,21 @@ export function useExplorerDestructiveController({
     targetMount: string,
     targetPath: string,
   ): Promise<number | undefined> => {
-    let affectedVersion = action.kind === 'delete-key' ? undefined : action.version;
     if (action.kind === 'delete-latest') {
+      const readHistory = () => kvGateway.readSecretMetadata(session, targetMount, targetPath);
+      const before = await readHistory().catch((cause) => {
+        const error = normalizeVaultError(cause);
+        if (error.code === 'authorization') return undefined;
+        throw error;
+      });
       await kvGateway.deleteLatestSecret(session, targetMount, targetPath);
+      if (!before) return;
       try {
-        const metadata = await kvGateway.readSecretMetadata(session, targetMount, targetPath);
-        affectedVersion = metadata.currentVersion;
-      } catch {
-        // The delete succeeded; retain the version from the confirmed snapshot.
+        return verifiedDeletion(before, await readHistory());
+      } catch (cause) {
+        // The delete succeeded. Never infer an undo target from stale metadata.
+        if (normalizeVaultError(cause).code === 'session-expired') vault.expireSession();
+        return;
       }
     }
     if (action.kind === 'delete-version') {
@@ -122,7 +145,7 @@ export function useExplorerDestructiveController({
     if (action.kind === 'delete-key') {
       await kvGateway.deleteMetadata(session, targetMount, targetPath);
     }
-    return affectedVersion;
+    return action.kind === 'delete-version' ? action.version : undefined;
   };
   const confirm = async (action: KvDestructiveAction) => {
     if (!target) throw new VaultError('invalid-request');
@@ -130,10 +153,14 @@ export function useExplorerDestructiveController({
     try {
       const affectedVersion = await executeAction(action, mount, path);
       if (action.kind === 'delete-latest' || action.kind === 'delete-version') {
-        toast.action(`Version ${affectedVersion} of ${mount}/${path} was soft-deleted.`, {
-          label: 'Undo',
-          onAction: () => void undoDeletedVersion(mount, path, affectedVersion!),
-        });
+        if (affectedVersion === undefined) {
+          toast.warning(`Delete completed for ${mount}/${path}. Check version history before restoring.`);
+        } else {
+          toast.action(`Version ${affectedVersion} of ${mount}/${path} was soft-deleted.`, {
+            label: 'Undo',
+            onAction: () => void undoDeletedVersion(mount, path, affectedVersion),
+          });
+        }
       } else {
         toast.success(action.kind === 'delete-key'
           ? `Permanently deleted ${mount}/${path}.`

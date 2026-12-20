@@ -160,3 +160,26 @@ test('10 Raw JSON refuses unsafe numbers and duplicate properties', async ({ pag
   const response = await get(page, 'applications/metadata/qa-invalid-json');
   expect((await response.json()).data.current_version).toBe(1);
 });
+
+test('11 Undo targets the deleted version when a writer advances latest after DELETE', async ({ page }) => {
+  const path = 'applications/data/qa-undo';
+  await post(page, path, { data: { STATE: 'first' } });
+  await page.goto('/explorer/applications?secret=qa-undo');
+  await page.getByRole('tab', { name: /^Versions/ }).click();
+  await button(page, 'Version actions for version 1').click();
+  await page.getByRole('menuitem', { name: 'Delete current version 1' }).click();
+  await page.route('**/v1/' + path, async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    const response = await route.fetch();
+    await post(page, path, { data: { STATE: 'second' }, options: { cas: 1 } });
+    await route.fulfill({ response });
+  });
+  await button(page, 'Delete current version').click();
+  await expect(page.getByText('Version 1 of applications/qa-undo was soft-deleted.')).toBeVisible();
+  await button(page, 'Undo').click();
+  await expect(page.getByText('Restored version 1 of applications/qa-undo.')).toBeVisible();
+  const history = (await (await get(page, 'applications/metadata/qa-undo')).json()).data;
+  expect(history.current_version).toBe(2);
+  expect(history.versions['1'].deletion_time).toBe('');
+  expect(history.versions['2'].deletion_time).toBe('');
+});
