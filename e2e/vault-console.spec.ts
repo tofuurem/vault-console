@@ -315,7 +315,7 @@ test('opens an exact path and replaces a write-only secret with an explicit stra
   for (const width of [430, 390, 360, 320]) {
     await page.setViewportSize({ width, height: 900 });
     const overflow = await drawer.evaluate((element) => {
-      const row = element.querySelector<HTMLElement>('[data-testid="write-only-field-row"]');
+      const row = element.querySelector<HTMLInputElement>('input[aria-label="Secret key"]')?.parentElement;
       return {
         dialog: element.scrollWidth - element.clientWidth,
         row: row ? row.scrollWidth - row.clientWidth : Number.POSITIVE_INFINITY,
@@ -328,7 +328,7 @@ test('opens an exact path and replaces a write-only secret with an explicit stra
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await drawer.getByLabel('Secret key').first().fill('REPLACEMENT');
-  await drawer.getByLabel('Value for REPLACEMENT').fill('written-without-read');
+  await drawer.getByLabel('Value for REPLACEMENT', { exact: true }).fill('written-without-read');
   await drawer.getByRole('button', { name: 'Review write' }).click();
   await expect(drawer.getByText('Create only · CAS 0')).toBeVisible();
   await drawer.getByRole('button', { name: 'Write complete secret' }).click();
@@ -983,7 +983,7 @@ test('compares, deletes, undeletes, and permanently destroys real KV versions', 
   expect(metadataAfterDeleteBody.data.versions['3'].deletion_time).toBe('');
   expect(metadataAfterDeleteBody.data.versions['4'].deletion_time).not.toBe('');
 
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText(
     'Restored version 4 of applications/lifecycle.',
   )).toBeVisible();

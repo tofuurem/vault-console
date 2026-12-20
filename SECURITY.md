@@ -122,6 +122,16 @@ Deleting metadata permanently removes the key, all versions, custom metadata,
 and history. Permanent single and bulk actions require typed confirmation;
 bulk execution has an exact-path preflight and bounded concurrency.
 
+Explorer checks the discovered KV mount accessor again before a write.
+A replacement at the same path invalidates cached details when discovered.
+This check and the Vault write are separate requests. For latest deletion,
+Undo requires a verifiable change in the version history across the request.
+Missing or ambiguous metadata leaves restoration to the operator.
+
+The editor rejects duplicate JSON properties, unsafe integers and numbers
+that change value on serialization. KV data responses undergo the same
+check before the browser can use the document for an edit or restore.
+
 Write-only editing never pretends to preserve unread fields. It sends a full
 replacement document and defaults to create-only CAS 0 when metadata is not
 readable. Unconditional replacement requires a separate strategy choice and a
@@ -139,8 +149,11 @@ configuration endpoints, so the final read/update pair cannot be fully atomic.
 
 The console checks the selected AppRole auth mount's type, path and accessor
 before issuing or revoking a Secret ID, saving a role or deleting one. It
-rereads the editable role settings before saving or deleting. These checks
-are separate from the write. Avoid concurrent changes to the same role.
+rereads editable role settings and checks the captured Role ID before saving
+or deleting an existing role. Issuance verifies a previously obtained Role ID
+and readable settings. Delegated operators without Role ID access cannot
+distinguish a replacement with identical settings. These checks are separate
+from the write. Avoid concurrent changes to the same role.
 
 Role ID and wrapping tokens remain in the active credential panel. The
 console masks revealed credentials and YAML again after eight seconds or

@@ -4,6 +4,7 @@ import {
   vaultErrorFromStatus,
   type VaultErrorDiagnostic,
 } from '@/domain/vault/errors';
+import { parseSecretJson } from '@/domain/vault/secret-json';
 import { sanitizeVaultReason } from '@/domain/vault/vault-reason';
 import type { VaultToken, VaultWrappingToken } from '@/domain/vault/sensitive-value';
 
@@ -189,7 +190,6 @@ async function parseResponse(response: Response, options: VaultRequestOptions, s
 
   try {
     if (options.strictSecretJson) {
-      const { parseSecretJson } = await import('@/domain/vault/secret-json');
       const parsed = parseSecretJson(await response.text());
       if (!parsed.ok) throw new VaultError('invalid-response');
       return parsed.data;

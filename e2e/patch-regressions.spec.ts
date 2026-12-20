@@ -16,13 +16,22 @@ async function post(page: Page, path: string, data: object) {
 }
 const get = (page: Page, path: string) => page.request.get('/v1/' + path, { headers });
 async function edit(page: Page, name: string, data: object) {
-  await post(page, 'applications/data/' + name, { data });
-  await page.goto('/explorer/applications?secret=' + name);
+  await post(page, 'qa-console/data/' + name, { data });
+  await page.goto('/explorer/qa-console?secret=' + name);
   await button(page, 'Edit secret').click();
-  return page.getByRole('dialog', { name: 'applications/' + name });
+  return page.getByRole('dialog', { name: 'qa-console/' + name });
 }
 
 test.describe('Authenticated console', () => {
+  // Keep test keys and folders out of the existing partial-access search fixture.
+  test.beforeAll(async ({ request }) => {
+    const response = await request.post('/v1/sys/mounts/qa-console', {
+      headers,
+      data: { type: 'kv', options: { version: '2' } },
+    });
+    expect(response.ok()).toBe(true);
+  });
+
   test.beforeEach(async ({ page }) => {
     await page.goto('/login');
     await expect(page.getByText('Vault is ready')).toBeVisible();
@@ -118,10 +127,10 @@ test.describe('Authenticated console', () => {
   });
 
   test('06 A future deletion time must leave the current version readable', async ({ page }) => {
-    await post(page, 'applications/metadata/qa-scheduled', { delete_version_after: '1h' });
-    await post(page, 'applications/data/qa-scheduled', { data: { EXAMPLE: 'sample' } });
-    expect((await get(page, 'applications/data/qa-scheduled')).ok()).toBe(true);
-    await page.goto('/explorer/applications?secret=qa-scheduled');
+    await post(page, 'qa-console/metadata/qa-scheduled', { delete_version_after: '1h' });
+    await post(page, 'qa-console/data/qa-scheduled', { data: { EXAMPLE: 'sample' } });
+    expect((await get(page, 'qa-console/data/qa-scheduled')).ok()).toBe(true);
+    await page.goto('/explorer/qa-console?secret=qa-scheduled');
     await expect(page.getByText('EXAMPLE', { exact: true })).toBeVisible();
   });
 
@@ -131,7 +140,7 @@ test.describe('Authenticated console', () => {
     await dialog.getByLabel('Value for LINES', { exact: true }).fill(value);
     await dialog.getByRole('button', { name: 'Save version 2' }).click();
     await expect(dialog).toBeHidden();
-    expect((await (await get(page, 'applications/data/qa-lines')).json()).data.data.LINES).toBe(value);
+    expect((await (await get(page, 'qa-console/data/qa-lines')).json()).data.data.LINES).toBe(value);
   });
 
   test('08 Existing key names are not trimmed when editing a different field', async ({ page }) => {
@@ -139,13 +148,13 @@ test.describe('Authenticated console', () => {
     await dialog.getByLabel('Value for OTHER', { exact: true }).fill('new');
     await dialog.getByRole('button', { name: 'Save version 2' }).click();
     await expect(dialog).toBeHidden();
-    expect(Object.keys((await (await get(page, 'applications/data/qa-fields')).json()).data.data)).toContain(
+    expect(Object.keys((await (await get(page, 'qa-console/data/qa-fields')).json()).data.data)).toContain(
       ' KEEP ',
     );
   });
 
   test('09 Creating a secret preserves entered fields when opening JSON', async ({ page }) => {
-    await page.goto('/explorer/applications');
+    await page.goto('/explorer/qa-console');
     await button(page, 'Create secret').click();
     await page.getByLabel('Secret key', { exact: true }).first().fill('ONE');
     await page.getByLabel('Value for ONE', { exact: true }).fill('example');
@@ -168,14 +177,14 @@ test.describe('Authenticated console', () => {
       await dialog.getByRole('button', { name: 'Save version 2' }).click();
       await expect(dialog.getByRole('alert')).toContainText(warning);
     }
-    const response = await get(page, 'applications/metadata/qa-invalid-json');
+    const response = await get(page, 'qa-console/metadata/qa-invalid-json');
     expect((await response.json()).data.current_version).toBe(1);
   });
 
   test('11 Undo targets the deleted version when a writer advances latest after DELETE', async ({ page }) => {
-    const path = 'applications/data/qa-undo';
+    const path = 'qa-console/data/qa-undo';
     await post(page, path, { data: { STATE: 'first' } });
-    await page.goto('/explorer/applications?secret=qa-undo');
+    await page.goto('/explorer/qa-console?secret=qa-undo');
     await page.getByRole('tab', { name: /^Versions/ }).click();
     await button(page, 'Version actions for version 1').click();
     await page.getByRole('menuitem', { name: 'Delete current version 1' }).click();
@@ -186,10 +195,10 @@ test.describe('Authenticated console', () => {
       await route.fulfill({ response });
     });
     await button(page, 'Delete current version').click();
-    await expect(page.getByText('Version 1 of applications/qa-undo was soft-deleted.')).toBeVisible();
+    await expect(page.getByText('Version 1 of qa-console/qa-undo was soft-deleted.')).toBeVisible();
     await button(page, 'Undo').click();
-    await expect(page.getByText('Restored version 1 of applications/qa-undo.')).toBeVisible();
-    const history = (await (await get(page, 'applications/metadata/qa-undo')).json()).data;
+    await expect(page.getByText('Restored version 1 of qa-console/qa-undo.')).toBeVisible();
+    const history = (await (await get(page, 'qa-console/metadata/qa-undo')).json()).data;
     expect(history.current_version).toBe(2);
     expect(history.versions['1'].deletion_time).toBe('');
     expect(history.versions['2'].deletion_time).toBe('');
@@ -225,19 +234,19 @@ test.describe('Authenticated console', () => {
   });
 
   test('13 Directory and inspector reflect local saves and manual refresh', async ({ page }) => {
-    await post(page, 'applications/data/qa-row-version', { data: { KEY: 'first' } });
-    await page.goto('/explorer/applications');
+    await post(page, 'qa-console/data/qa-row-version', { data: { KEY: 'first' } });
+    await page.goto('/explorer/qa-console');
     const row = page.getByRole('row').filter({ has: button(page, 'Inspect secret qa-row-version') });
     await row.scrollIntoViewIfNeeded();
     await expect(row.getByText('1', { exact: true })).toBeVisible();
     await button(page, 'Inspect secret qa-row-version').click();
     await button(page, 'Edit secret').click();
-    const dialog = page.getByRole('dialog', { name: 'applications/qa-row-version' });
+    const dialog = page.getByRole('dialog', { name: 'qa-console/qa-row-version' });
     await dialog.getByLabel('Value for KEY', { exact: true }).fill('second');
     await dialog.getByRole('button', { name: 'Save version 2' }).click();
     await expect(dialog).toBeHidden();
     await expect(row.getByText('2', { exact: true })).toBeVisible();
-    await post(page, 'applications/data/qa-row-version', { data: { THIRD: 'third' } });
+    await post(page, 'qa-console/data/qa-row-version', { data: { THIRD: 'third' } });
     await button(page, 'Refresh directory').click();
     await expect(row.getByText('3', { exact: true })).toBeVisible();
     await expect(page.getByText('THIRD', { exact: true })).toBeVisible();
@@ -246,12 +255,12 @@ test.describe('Authenticated console', () => {
   test('14 Metadata sort finds the highest version below the viewport', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 660 });
     for (let index = 0; index < 42; index++) {
-      await post(page, 'applications/data/qa-sort/key-' + String(index).padStart(2, '0'), {
+      await post(page, 'qa-console/data/qa-sort/key-' + String(index).padStart(2, '0'), {
         data: { KEY: 'old' },
       });
     }
-    await post(page, 'applications/data/qa-sort/key-41', { data: { KEY: 'new' } });
-    await page.goto('/explorer/applications/qa-sort/');
+    await post(page, 'qa-console/data/qa-sort/key-41', { data: { KEY: 'new' } });
+    await page.goto('/explorer/qa-console/qa-sort/');
     const first = page.locator('tbody tr').first();
     await expect(first).toContainText('key-00');
     await button(page, 'Version').click();

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import App from '@/App';
+import { bindKvMount } from '@/application/vault/bind-kv-mount';
 import { RECENT_PATHS_STORAGE_KEY } from '@/application/navigation-history/navigation-history';
 import type {
   KvV2Gateway,
@@ -774,6 +775,38 @@ describe('ExplorerPage', () => {
     )).toBeVisible();
     expect(screen.queryByRole('button', { name: /^Undo/ }))
       .not.toBeInTheDocument();
+  });
+
+  it('blocks writes, deletes and Undo against a replaced mount even before refreshing the UI', async () => {
+    const gateway = kvGateway();
+    const [mount] = await gateway.listMounts(session);
+    const reviewed = bindKvMount(gateway, mount);
+    gateway.listMounts = vi.fn(async () => [{ ...mount, accessor: 'replacement' }]);
+    const args = [session, mount.path, 'shared'] as const;
+    await expect(reviewed.writeSecret(...args, {}, { type: 'check-and-set', version: 2 }))
+      .rejects.toMatchObject({ code: 'conflict' });
+    await expect(reviewed.deleteMetadata(...args)).rejects.toMatchObject({ code: 'conflict' });
+    await expect(reviewed.undeleteVersions(...args, [2])).rejects.toMatchObject({ code: 'conflict' });
+    expect(gateway.writeSecret).not.toHaveBeenCalled();
+    expect(gateway.deleteMetadata).not.toHaveBeenCalled();
+    expect(gateway.undeleteVersions).not.toHaveBeenCalled();
+  });
+
+  it('offers no Undo when a completed delete cannot be attributed to a version', async () => {
+    const user = userEvent.setup();
+    const gateway = kvGateway();
+    gateway.deleteLatestSecret = vi.fn(async () => undefined);
+    window.history.replaceState({ usr: { from: '/explorer' }, key: 'default', idx: 0 }, '', '/login');
+    render(<App authGateway={authGateway()} kvV2Gateway={gateway} />);
+    await login(user);
+    await user.click((await screen.findAllByText('shared'))[0]);
+    await screen.findByText('API_KEY');
+    await user.click(screen.getByRole('tab', { name: /^Versions/ }));
+    await user.click(screen.getByRole('button', { name: 'Version actions for version 2' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete current version 2' }));
+    await user.click(screen.getByRole('button', { name: 'Delete current version' }));
+    expect(await screen.findByText(/Check version history before restoring/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 
   it('keeps a failed soft-delete Undo as a persistent error', async () => {

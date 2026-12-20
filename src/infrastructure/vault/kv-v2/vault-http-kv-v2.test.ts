@@ -109,6 +109,18 @@ describe('VaultKvV2Adapter', () => {
     await expect(gateway.listPaths(session, 'secret', 'missing')).resolves.toEqual([]);
   });
 
+  it.each(['{"id":9007199254740993}', '{"key":"one","key":"two"}'])(
+    'refuses a lossy KV response before editing or restoring: %s', async (document) => {
+      const metadata = { created_time: '2026-07-21T12:00:00Z', version: 1, destroyed: false };
+      const body = '{"data":{"data":' + document + ',"metadata":' + JSON.stringify(metadata) + '}}';
+      const fetchRequest = vi.fn<VaultFetch>().mockResolvedValue(new Response(body));
+      const gateway = new VaultKvV2Adapter(new VaultHttpClient(fetchRequest));
+      await expect(gateway.readSecret(session, 'secret', 'apps/db')).rejects.toMatchObject({
+        code: 'invalid-response',
+      });
+    },
+  );
+
   it('reads a requested version and validates its metadata shape', async () => {
     const fetchRequest = vi.fn<VaultFetch>().mockResolvedValue(
       jsonResponse({
