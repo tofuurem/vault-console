@@ -1,9 +1,14 @@
-import { QueryClient } from '@tanstack/react-query';
+import { MutationCache, onlineManager, QueryClient } from '@tanstack/react-query';
 
-import { normalizeVaultError } from '@/domain/vault/errors';
+import { normalizeVaultError, VaultError } from '@/domain/vault/errors';
 
 export function createVaultQueryClient(): QueryClient {
   return new QueryClient({
+    mutationCache: new MutationCache({
+      onMutate: () => {
+        if (!onlineManager.isOnline()) throw new VaultError('unavailable');
+      },
+    }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,
@@ -15,6 +20,8 @@ export function createVaultQueryClient(): QueryClient {
         },
       },
       mutations: {
+        // Refuse an offline operation immediately. Never resume old user intent on reconnect.
+        networkMode: 'always',
         retry: false,
       },
     },

@@ -92,3 +92,20 @@ test('04 Stale Role ID blocks issuance after a replacement', async ({page}) => {
   await expect(page.getByLabel('Role ID',{exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Wrapping token',{exact:true})).toHaveCount(0);
 });
+
+test('05 Offline delete must not run when another screen reconnects',async({page,context})=>{
+  await post(page,'sys/mounts/review-ssh',{type:'ssh'});
+  const path='review-ssh/roles/demo';
+  await post(page,path,{key_type:'otp',default_user:'qa',cidr_list:'127.0.0.1/32'});
+  await page.goto('/engines/'+path);
+  await button(page,'Delete role').click();
+  await context.setOffline(true);
+  await page.waitForFunction(()=>!navigator.onLine);
+  await page.getByRole('dialog').getByRole('button',{name:'Delete role'}).click();
+  await button(page,'Signing CA').click();
+  await expect(page).toHaveURL(/\/review-ssh\/ca$/);
+  const late = page.waitForRequest(r=>r.method()==='DELETE'&&r.url().endsWith(path),{timeout:1800}).catch(()=>null);
+  await context.setOffline(false);
+  expect(Boolean(await late)).toBe(false);
+  expect((await get(page,path)).status()).toBe(200);
+});
