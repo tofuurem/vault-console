@@ -11,7 +11,7 @@ const selfServiceVaultToken = process.env.E2E_SELF_SERVICE_VAULT_TOKEN;
 
 test.skip(!vaultToken, 'E2E_VAULT_TOKEN is supplied by the disposable real-Vault harness.');
 
-async function login(page: import('@playwright/test').Page, token = vaultToken) {
+async function login(page: import('@playwright/test').Page, token = vaultToken, explorerPath = '/explorer') {
   await page.goto('/login');
   await expect(page.getByLabel('Vault server')).toHaveCount(0);
   await expect(page.getByText('Vault is ready')).toBeVisible();
@@ -20,20 +20,21 @@ async function login(page: import('@playwright/test').Page, token = vaultToken) 
   await page.getByRole('button', { name: 'Sign in' }).click();
   // Sign-in lands on Overview, or on the page a previous session was redirected from.
   await expect(page).not.toHaveURL(/\/login$/);
-  await page.goto('/explorer');
+  await page.goto(explorerPath);
   await expect(page.getByRole('heading', { name: 'Application secrets' })).toBeVisible();
 }
 
 async function loginAndRevokeToken(page: import('@playwright/test').Page, token: string) {
-  // Both initial Explorer requests must finish before the token is revoked.
+  // Use a one-key folder and wait for its lazy metadata read. Otherwise a
+  // background 403 can end the session before the explicit refresh or reload.
   await Promise.all([
     page.waitForResponse((response) => (
       response.url().endsWith('/v1/sys/capabilities-self')
       && response.request().postDataJSON()?.paths?.includes('applications/config')
     )),
-    login(page, token),
+    login(page, token, '/explorer/applications/platform/'),
   ]);
-  await expect(page.getByRole('button', { name: 'Open folder platform/' })).toBeVisible();
+  await expect(page.locator('tr[data-row-path="platform/api"] time')).toBeVisible();
   const response = await page.request.post('/v1/auth/token/revoke', {
     headers: { 'X-Vault-Token': vaultToken! },
     data: { token },
