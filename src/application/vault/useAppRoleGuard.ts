@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import type { UnwrappedSecretValue } from '@/domain/vault/sensitive-value';
 import type { AppRoleSettings } from '@/domain/vault/approle';
 import type { VaultSession } from '@/domain/vault/contracts';
 import { normalizeVaultError, VaultError } from '@/domain/vault/errors';
@@ -28,7 +29,14 @@ export function useAppRoleGuard(session: VaultSession, mount: string, accessor: 
     return signal;
   };
 
-  const verifyRole = async (name: string, expected?: AppRoleSettings) => {
+  const verifyIdentity = async (name: string, id: UnwrappedSecretValue, signal: AbortSignal) => {
+    signal.throwIfAborted();
+    const latest = await gateway.roleId(session, mount, name);
+    signal.throwIfAborted();
+    if (latest.reveal() !== id.reveal()) throw new VaultError('conflict');
+  };
+
+  const verifyRole = async (name: string, expected?: AppRoleSettings, id?: UnwrappedSecretValue) => {
     const signal = await verifyMount();
     const actual = await gateway.readRole(session, mount, name, signal).catch((cause: unknown) => {
       if (!expected && normalizeVaultError(cause).code === 'not-found') return undefined;
@@ -36,7 +44,8 @@ export function useAppRoleGuard(session: VaultSession, mount: string, accessor: 
     });
     signal.throwIfAborted();
     if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new VaultError('conflict');
+    if (id) await verifyIdentity(name, id, signal);
     return signal;
   };
-  return { verifyMount, verifyRole };
+  return { verifyMount, verifyRole, verifyIdentity };
 }

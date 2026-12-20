@@ -70,7 +70,9 @@ function finiteDefault(limit: number | undefined, fallback: number) {
   return limit ? Math.min(limit, fallback) : fallback;
 }
 
-export default function ServiceAccountCredentials({ session, mount, mountAccessor, name, settings, permissions }: {
+export default function ServiceAccountCredentials({ session, mount, mountAccessor, name, settings, permissions, roleId, setRoleId }: {
+  readonly roleId?: UnwrappedSecretValue;
+  readonly setRoleId: (value: UnwrappedSecretValue | undefined) => void;
   readonly mountAccessor: string;
   readonly session: VaultSession;
   readonly mount: string;
@@ -79,9 +81,8 @@ export default function ServiceAccountCredentials({ session, mount, mountAccesso
   readonly permissions: ReturnType<typeof useAppRolePermissions>;
 }) {
   const appRoleGateway = useAppRoleGateway();
-  const { verifyMount } = useAppRoleGuard(session, mount, mountAccessor);
+  const { verifyMount, verifyRole, verifyIdentity } = useAppRoleGuard(session, mount, mountAccessor);
   const { expireSession } = useVaultSession();
-  const [roleId, setRoleId] = useState<UnwrappedSecretValue>();
   const [wrapped, setWrapped] = useState<{ token: VaultWrappingToken; seconds: number }>();
   useEffect(() => {
     if (!wrapped) return;
@@ -130,7 +131,14 @@ export default function ServiceAccountCredentials({ session, mount, mountAccesso
       return;
     }
     void execute(async () => {
-      const signal = await verifyMount();
+      let signal: AbortSignal;
+      try {
+        signal = settings ? await verifyRole(name, settings, roleId) : await verifyMount();
+        if (!settings && roleId) await verifyIdentity(name, roleId, signal);
+      } catch (cause) {
+        setRoleId(undefined);
+        throw cause;
+      }
       signal.throwIfAborted();
       const ttl = Number(fields.get('ttl'));
       const token = await appRoleGateway.issue(session, mount, name, recipient, ttl, Number(fields.get('uses'))).catch((cause: unknown) => {
@@ -139,6 +147,7 @@ export default function ServiceAccountCredentials({ session, mount, mountAccesso
         setError('Issuance could not be confirmed. Check the recipient label in issued Secret IDs or contact the operator before trying again.');
         return undefined;
       });
+      if (signal.aborted) return;
       if (token) setWrapped({ token, seconds: Math.min(ttl, 300) });
       await refreshIssuances();
     });

@@ -1,3 +1,4 @@
+import type { UnwrappedSecretValue } from '@/domain/vault/sensitive-value';
 import { useAuthenticatedShell } from '@/app/authenticated-shell';
 import { useAccessControlGateway } from '@/application/vault/AccessControlGatewayContext';
 import { ensureAppRolePolicy, planAppRoleDirectPolicy } from '@/application/vault/app-role-direct-policy';
@@ -49,7 +50,7 @@ export default function ServiceAccountEditor({ session, mount, accessor, existin
   readonly accessor: string;
   readonly session: VaultSession;
   readonly mount: string;
-  readonly existing?: { name: string; settings: AppRoleSettings };
+  readonly existing?: { name: string; settings: AppRoleSettings; id?: UnwrappedSecretValue };
   readonly onSaved: (name: string) => void;
   readonly onCancel: () => void;
 }) {
@@ -148,7 +149,7 @@ export default function ServiceAccountEditor({ session, mount, accessor, existin
     setBusy(true);
     setError('');
     try {
-      const signal = await verifyRole(draft.name, existing?.settings);
+      const signal = await verifyRole(draft.name, existing?.settings, existing?.id);
       signal.throwIfAborted();
       if (directPolicy) {
         await ensureAppRolePolicy(accessGateway, session, directPolicy, signal);
@@ -156,7 +157,7 @@ export default function ServiceAccountEditor({ session, mount, accessor, existin
         setPolicyWritten(true);
         void client.invalidateQueries({ queryKey: vaultQueryKeys.policies() });
         // A policy write can take time. Do not overwrite a concurrent role edit.
-        await verifyRole(draft.name, existing?.settings);
+        await verifyRole(draft.name, existing?.settings, existing?.id);
         signal.throwIfAborted();
       }
       await appRoleGateway.saveRole(session, mount, draft.name, {

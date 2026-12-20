@@ -1,3 +1,4 @@
+import type { UnwrappedSecretValue } from '@/domain/vault/sensitive-value';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -31,6 +32,21 @@ function useRefreshAccount(mount: string) {
   };
 }
 
+function AccountActions({ settings, busy, permissions, begin }: {
+  readonly settings: AppRoleSettings;
+  readonly busy: boolean;
+  readonly permissions: ReturnType<typeof useAppRolePermissions>;
+  readonly begin: (kind: 'edit' | 'delete', settings: AppRoleSettings) => Promise<void>;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="break-all text-xs">Token policies · {settings.token_policies.join(', ') || (settings.token_no_default_policy ? 'None' : 'Vault defaults')}</p>
+      {permissions.edit && <Button size="sm" disabled={busy} onClick={() => void begin('edit', settings)}>Edit service account</Button>}
+      {permissions.delete && <Button size="sm" disabled={busy} onClick={() => void begin('delete', settings)}>Delete service account</Button>}
+    </div>
+  );
+}
+
 function AccountProfile({ session, mount, accessor, name, onDeleted }: {
   readonly accessor: string;
   readonly session: VaultSession;
@@ -43,7 +59,8 @@ function AccountProfile({ session, mount, accessor, name, onDeleted }: {
   const { expireSession } = useVaultSession();
   const { verifyRole } = useAppRoleGuard(session, mount, accessor);
   const permissions = useAppRolePermissions(mount, name);
-  const [action, setAction] = useState<{ kind: 'edit' | 'delete'; settings: AppRoleSettings }>();
+  const [roleId, setRoleId] = useState<UnwrappedSecretValue>();
+  const [action, setAction] = useState<{ kind: 'edit' | 'delete'; settings: AppRoleSettings; id?: UnwrappedSecretValue }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const role = useQuery({
@@ -54,12 +71,27 @@ function AccountProfile({ session, mount, accessor, name, onDeleted }: {
     retry: false,
   });
   useSessionExpiryFromErrors(expireSession, role.error);
+  const begin = async (kind: 'edit' | 'delete', settings: AppRoleSettings) => {
+    setBusy(true);
+    setError('');
+    try {
+      // Snapshot the instance before review. Keep the ID out of persisted and query state.
+      const id = roleId ?? (permissions.roleId ? await appRoleGateway.roleId(session, mount, name) : undefined);
+      setAction({ kind, settings, id });
+    } catch (cause) {
+      const failure = normalizeVaultError(cause);
+      if (failure.code === 'session-expired') expireSession();
+      setError(describeVaultError(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
   const remove = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || action?.kind !== 'delete' || !permissions.delete || new FormData(event.currentTarget).get('confirmation') !== name) return;
     setBusy(true);
     try {
-      const signal = await verifyRole(name, action.settings);
+      const signal = await verifyRole(name, action.settings, action.id);
       signal.throwIfAborted();
       await appRoleGateway.deleteRole(session, mount, name);
       if (signal.aborted) return;
@@ -76,19 +108,17 @@ function AccountProfile({ session, mount, accessor, name, onDeleted }: {
       <h2 className="break-all font-mono text-sm font-semibold">{mount}/{name}</h2>
       {role.error && <p className="text-xs" role="status">{describeVaultError(normalizeVaultError(role.error))}</p>}
       {role.data && !role.error && !action && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="break-all text-xs">Token policies · {role.data.token_policies.join(', ') || (role.data.token_no_default_policy ? 'None' : 'Vault defaults')}</p>
-          {permissions.edit && <Button size="sm" onClick={() => setAction({ kind: 'edit', settings: role.data })}>Edit service account</Button>}
-          {permissions.delete && <Button size="sm" onClick={() => { setError(''); setAction({ kind: 'delete', settings: role.data }); }}>Delete service account</Button>}
-        </div>
+        <AccountActions settings={role.data} busy={busy} permissions={permissions} begin={begin} />
       )}
-      {action?.kind === 'edit' && <ServiceAccountEditor session={session} mount={mount} accessor={accessor} existing={{ name, settings: action.settings }}
+      {!action && error && <p role="alert">{error}</p>}
+      {action && !action.id && <p role="status">Role ID is unavailable. Only settings can be compared. Check that this role has not been replaced.</p>}
+      {action?.kind === 'edit' && <ServiceAccountEditor session={session} mount={mount} accessor={accessor} existing={{ name, settings: action.settings, id: action.id }}
         onCancel={() => setAction(undefined)} onSaved={() => { setAction(undefined); refresh(name); }} />}
       {action?.kind === 'delete' && (
         <form onSubmit={(event) => void remove(event)} className="max-w-xl space-y-3 rounded-lg border border-danger-200 p-4 text-xs">
           <p>Deleting this AppRole prevents new logins. Previously issued tokens can remain active.</p>
           <Input name="confirmation" label={`Type ${name} to confirm`} required autoComplete="off" />
-          <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => setAction(undefined)}>Cancel</Button><Button type="submit" variant="danger" loading={busy}>Delete AppRole</Button></div>
+          <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => { setError(''); setAction(undefined); }}>Cancel</Button><Button type="submit" variant="danger" loading={busy}>Delete AppRole</Button></div>
           {error && <p role="alert">{error}</p>}
         </form>
       )}
@@ -97,7 +127,7 @@ function AccountProfile({ session, mount, accessor, name, onDeleted }: {
           ? <p role="status" className="text-xs">Loading role and permissions…</p>
           : (!role.error || normalizeVaultError(role.error).code === 'authorization') && (
             <ServiceAccountCredentials session={session} mount={mount} mountAccessor={accessor} name={name}
-              settings={role.data} permissions={permissions} />
+              settings={role.data} permissions={permissions} roleId={roleId} setRoleId={setRoleId} />
           )}
       </div>
     </article>

@@ -60,3 +60,35 @@ test('02 A reviewed create must not silently move to a different folder',async({
   await page.goBack();
   await expect(page.getByText('applications/target',{exact:true})).toBeHidden();
 });
+
+test('03 A replacement AppRole must survive a stale confirmation',async({page})=>{
+  await post(page,'sys/auth/review-apps',{type:'approle'});
+  const path='auth/review-apps/role/qa';
+  await post(page,path,{token_ttl:300});
+  await page.goto('/access-control/service-accounts?mount=review-apps&role=qa');
+  await button(page,'Get Role ID').click();
+  await expect(page.getByLabel('Role ID',{exact:true})).toBeVisible();
+  await button(page,'Delete service account').click();
+  await page.getByLabel('Type qa to confirm').fill('qa');
+  expect((await page.request.delete('/v1/'+path,{headers})).ok()).toBe(true);
+  await post(page,path,{token_ttl:300});
+  await button(page,'Delete AppRole').click();
+  await expect(page.getByRole('alert').or(button(page,'Create service account')).first()).toBeVisible();
+  expect((await get(page,path)).status()).toBe(200);
+});
+
+test('04 Stale Role ID blocks issuance after a replacement', async ({page}) => {
+  await post(page, 'sys/auth/review-issue', {type:'approle'});
+  const path = 'auth/review-issue/role/qa';
+  await post(page, path, {token_ttl:300});
+  await page.goto('/access-control/service-accounts?mount=review-issue&role=qa');
+  await button(page,'Get Role ID').click();
+  await expect(page.getByLabel('Role ID',{exact:true})).toBeVisible();
+  expect((await page.request.delete('/v1/'+path,{headers})).ok()).toBe(true);
+  await post(page,path,{token_ttl:300});
+  await page.getByLabel('Recipient label').fill('runner');
+  await button(page,'Issue wrapped Secret ID').click();
+  await expect(page.getByRole('alert')).toContainText('Vault changed');
+  await expect(page.getByLabel('Role ID',{exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Wrapping token',{exact:true})).toHaveCount(0);
+});
