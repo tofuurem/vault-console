@@ -114,8 +114,8 @@ function ExplorerWorkspace() {
   const activePath = directoryPathFromWildcard(params['*']);
   const selectedPath = searchParams.get('secret');
   const [selectionClearKey, setSelectionClearKey] = useState(0);
-  const [directory, refreshDirectory] = useKvDirectory(session, activeMount, activePath);
-  const [permissionsState, refreshPermissions] = useKvActionPermissions(activeMount, selectedPath);
+  const [directory] = useKvDirectory(session, activeMount, activePath);
+  const [permissionsState] = useKvActionPermissions(activeMount, selectedPath);
   const [mountConfigPermissions] = useKvMountConfigPermissions(activeMount);
   const [details, refreshDetails] = useKvSecretDetails(
     session,
@@ -135,9 +135,6 @@ function ExplorerWorkspace() {
     activePath,
     selectedPath,
     selectedDetails,
-    refreshDirectory,
-    refreshDetails,
-    refreshPermissions,
   });
   const destructive = useExplorerDestructiveController({
     activeMount,
@@ -195,7 +192,7 @@ function ExplorerWorkspace() {
     onSelectSecret: selectSecret,
     onNavigateToFolder: navigateFolder,
     onNavigateToBreadcrumb: navigateFolder,
-    onRefresh: refreshDirectory,
+    onRefresh: mutations.refreshDirectory,
     onRetrySecret: refreshDetails,
     onCreateSecret: overlays.create.show,
     onOpenExactPath: selectSecret,

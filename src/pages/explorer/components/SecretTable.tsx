@@ -148,6 +148,19 @@ function sortedSecretPaths(entries: readonly KvDirectoryEntry[]): readonly strin
   return entries.filter((entry) => entry.kind === 'secret').map((entry) => entry.path);
 }
 
+function summaryProgress(paths: readonly string[], summaries: SecretTableProps['summaries']) {
+  let pending = 0;
+  let unavailable = 0;
+  for (const path of paths) {
+    const status = summaries?.get(path)?.status;
+    if (!status || status === 'loading') pending++;
+    if (status === 'unavailable') unavailable++;
+  }
+  if (pending) return 'Loading metadata for sorting… ' + (paths.length - pending) + ' / ' + paths.length;
+  if (unavailable) return 'Metadata unavailable for ' + unavailable + ' of ' + paths.length + ' secrets.';
+  return '';
+}
+
 export default function SecretTable(props: SecretTableProps) {
   const {
     entries,
@@ -162,6 +175,14 @@ export default function SecretTable(props: SecretTableProps) {
   const [sort, setSort] = useState<SecretTableSort>(DEFAULT_SECRET_TABLE_SORT);
   const tableRef = useRef<HTMLTableElement>(null);
   const observeRow = useRowVisibility(onRowsSeen);
+  const metadataPaths = useMemo(
+    () => sort.key === 'name' ? [] : sortedSecretPaths(entries),
+    [entries, sort.key],
+  );
+  useEffect(() => {
+    if (metadataPaths.length) onRowsSeen?.(metadataPaths);
+  }, [metadataPaths, onRowsSeen]);
+  const progress = onRowsSeen ? summaryProgress(metadataPaths, summaries) : '';
   const rows = useMemo(
     () => sortDirectoryEntries(entries, sort, summaries),
     [entries, sort, summaries],
@@ -186,8 +207,9 @@ export default function SecretTable(props: SecretTableProps) {
 
   return (
     <table ref={tableRef} className="w-full" onKeyDown={handleKeyDown}>
-      <caption className="sr-only">
-        Folder contents. Use the up and down arrow keys to move between rows and Enter to open one.
+      <caption className={progress ? 'px-3 py-2 text-left text-xs text-foreground-600' : 'sr-only'}>
+        <span className="sr-only">Folder contents. Use the up and down arrow keys to move between rows and Enter to open one.</span>
+        <span role="status">{progress}</span>
       </caption>
       <SecretTableHeader
         {...props}

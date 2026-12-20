@@ -12,10 +12,9 @@ export const vaultQueryKeys = {
     mount,
     path,
   ] as const,
+  mountSecrets: (mount: string) => [...vaultQueryKeys.all, 'kv-secret', mount] as const,
   secretScope: (mount: string, path: string) => [
-    ...vaultQueryKeys.all,
-    'kv-secret',
-    mount,
+    ...vaultQueryKeys.mountSecrets(mount),
     path,
   ] as const,
   secret: (

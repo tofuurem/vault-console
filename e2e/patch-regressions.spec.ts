@@ -214,3 +214,33 @@ test('12 Back and section changes respect KV and AppRole drafts', async ({ page 
   await button(page, 'Discard changes').click();
   await expect(page).toHaveURL(/access-control\/groups/);
 });
+
+test('13 Directory and inspector reflect local saves and manual refresh', async ({ page }) => {
+  const dialog = await edit(page, 'qa-row-version', { KEY: 'first' });
+  const row = page.getByRole('row').filter({ has: button(page, 'Inspect secret qa-row-version') });
+  await expect(row.getByText('1', { exact: true })).toBeAttached();
+  await dialog.getByLabel('Value for KEY', { exact: true }).fill('second');
+  await dialog.getByRole('button', { name: 'Save version 2' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row.getByText('2', { exact: true })).toBeVisible();
+  await post(page, 'applications/data/qa-row-version', { data: { THIRD: 'third' } });
+  await button(page, 'Refresh directory').click();
+  await expect(row.getByText('3', { exact: true })).toBeVisible();
+  await expect(page.getByText('THIRD', { exact: true })).toBeVisible();
+});
+
+test('14 Metadata sort finds the highest version below the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 660 });
+  for (let index = 0; index < 42; index++) {
+    await post(page, 'applications/data/qa-sort/key-' + String(index).padStart(2, '0'), { data: { KEY: 'old' } });
+  }
+  await post(page, 'applications/data/qa-sort/key-41', { data: { KEY: 'new' } });
+  await page.goto('/explorer/applications/qa-sort/');
+  const first = page.locator('tbody tr').first();
+  await expect(first).toContainText('key-00');
+  await button(page, 'Version').click();
+  await expect(first).toContainText('key-41');
+  await expect(page.getByText(/Loading metadata for sorting/)).toBeHidden();
+  await button(page, 'Updated').click();
+  await expect(first).toContainText('key-41');
+});

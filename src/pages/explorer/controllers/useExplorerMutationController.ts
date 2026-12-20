@@ -15,7 +15,7 @@ import type {
   KvV2WriteStrategy,
 } from '@/domain/vault/kv-v2';
 import { normalizeVaultError, VaultError } from '@/domain/vault/errors';
-import { explorerRoute } from '@/router/explorer-route';
+import { directoryPathForSecret, explorerRoute } from '@/router/explorer-route';
 import { useExplorerRefreshController } from './useExplorerRefreshController';
 
 interface ExplorerMutationControllerOptions {
@@ -23,9 +23,6 @@ interface ExplorerMutationControllerOptions {
   readonly activePath: string;
   readonly selectedPath: string | null;
   readonly selectedDetails?: KvSecretDetails;
-  readonly refreshDirectory: () => void;
-  readonly refreshDetails: () => void;
-  readonly refreshPermissions: () => void;
 }
 
 export function useExplorerMutationController({
@@ -33,9 +30,6 @@ export function useExplorerMutationController({
   activePath,
   selectedPath,
   selectedDetails,
-  refreshDirectory,
-  refreshDetails,
-  refreshPermissions,
 }: ExplorerMutationControllerOptions) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -58,10 +52,13 @@ export function useExplorerMutationController({
       || (!available.includes('root') && !available.includes(capability));
     if (denied) throw new VaultError('authorization');
   };
-  const refreshSelected = () => {
-    refreshDirectory();
-    refreshDetails();
-    refreshPermissions();
+  const refreshDirectory = () => {
+    void queryClient.invalidateQueries({ queryKey: vaultQueryKeys.directory(activeMount, activePath) });
+    void queryClient.invalidateQueries({
+      queryKey: vaultQueryKeys.mountSecrets(activeMount),
+      predicate: ({ queryKey }) => typeof queryKey[3] === 'string'
+        && directoryPathForSecret(queryKey[3]) === activePath,
+    });
   };
 
   const createSecret = async (name: string, data: Readonly<Record<string, unknown>>) => {
@@ -72,7 +69,7 @@ export function useExplorerMutationController({
         session, activeMount, path, data, { type: 'create-only' },
       );
       navigate(explorerRoute(activeMount, activePath, path));
-      refreshDirectory();
+      void refresh.refreshPath(activeMount, path);
       toast.success(`Created ${activeMount}/${path} at version ${version}.`);
     } catch (cause) { fail(cause, 'Secret creation failed'); }
   };
@@ -87,7 +84,7 @@ export function useExplorerMutationController({
         data,
         { type: 'check-and-set', version: selectedDetails.secret.metadata.version },
       );
-      refreshSelected();
+      void refresh.refreshPath(activeMount, selectedPath);
       toast.success(`Saved ${activeMount}/${selectedPath} as version ${version} with check-and-set.`);
     } catch (cause) { fail(cause, 'Secret update failed'); }
   };
@@ -100,7 +97,7 @@ export function useExplorerMutationController({
       const version = await kvGateway.writeSecret(
         session, activeMount, selectedPath, data, strategy,
       );
-      refreshSelected();
+      void refresh.refreshPath(activeMount, selectedPath);
       const guard = strategy.type === 'check-and-set'
         ? `CAS ${strategy.version}`
         : strategy.type === 'create-only' ? 'CAS 0' : 'no CAS';
@@ -148,13 +145,14 @@ export function useExplorerMutationController({
         data,
         { type: 'check-and-set', version: selectedDetails.history.currentVersion },
       );
-      refreshSelected();
+      void refresh.refreshPath(activeMount, selectedPath);
       toast.success(`Restored v${version} as new version ${restoredVersion}.`);
     } catch (cause) { fail(cause, 'Version restore failed'); }
   };
 
   return {
     ...refresh,
+    refreshDirectory,
     createSecret,
     editSecret,
     writeOnlySecret,
