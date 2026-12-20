@@ -1,17 +1,10 @@
 import { useState } from 'react';
 
-import { useDeferredSecretJsonValidation } from '@/application/json/useDeferredSecretJsonValidation';
+import { useNewSecretDraft } from './useSecretEditDraft';
 import Button from '@/components/base/Button';
 import Drawer from '@/components/base/Drawer';
 import { Input } from '@/components/base/Input';
 import { normalizeVaultError } from '@/domain/vault/errors';
-import {
-  emptySecretField,
-  secretDataFromFields,
-  secretFieldErrors,
-  type SecretField,
-} from '@/domain/vault/secret-fields';
-import { formatSecretJson } from '@/domain/vault/secret-json';
 import JsonSecretEditor from './JsonSecretEditor';
 import SecretFieldsEditor from './SecretFieldsEditor';
 
@@ -23,14 +16,12 @@ interface CreateSecretDrawerProps {
   readonly onSave: (name: string, data: Readonly<Record<string, unknown>>) => Promise<void>;
 }
 
-const initialFields = (): readonly SecretField[] => [emptySecretField(), emptySecretField()];
-
 export default function CreateSecretDrawer({ open, onClose, mount, currentPath, onSave }: CreateSecretDrawerProps) {
   const [step, setStep] = useState<'edit' | 'review'>('edit');
   const [name, setName] = useState('');
-  const [fields, setFields] = useState<readonly SecretField[]>(initialFields);
-  const [rawMode, setRawMode] = useState(false);
-  const [rawJson, setRawJson] = useState('{\n  \n}');
+  const draft = useNewSecretDraft(open && step === 'edit');
+  const rawMode = draft.mode === 'json';
+  const rawValidation = draft.validation;
   const [errors, setErrors] = useState<readonly string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -38,17 +29,12 @@ export default function CreateSecretDrawer({ open, onClose, mount, currentPath, 
   const [reviewData, setReviewData] = useState<Readonly<Record<string, unknown>>>();
   const logicalPath = `${currentPath}${name.trim()}`;
   const fullPath = `${mount}/${logicalPath}`;
-  const rawValidation = useDeferredSecretJsonValidation(rawJson, {
-    enabled: open && rawMode && step === 'edit',
-  });
   const parsedRawJson = rawValidation.result;
 
   const reset = () => {
     setStep('edit');
     setName('');
-    setFields(initialFields());
-    setRawMode(false);
-    setRawJson('{\n  \n}');
+    draft.reset({});
     setErrors([]);
     setSaveError('');
     setSaving(false);
@@ -61,20 +47,15 @@ export default function CreateSecretDrawer({ open, onClose, mount, currentPath, 
   };
   const review = () => {
     const nextErrors: string[] = [];
-    const exactRawJson = rawMode ? rawValidation.validateNow() : undefined;
+    const data = draft.review(nextErrors);
     if (!name.trim()) nextErrors.push('Secret name is required.');
     else if (!/^[a-zA-Z0-9._-]+$/.test(name.trim())) nextErrors.push('Use letters, numbers, dots, underscores, or hyphens in the name.');
-    if (exactRawJson?.ok === false) {
-      nextErrors.push('Fix the highlighted JSON error before review.');
-    } else if (!rawMode) {
-      nextErrors.push(...secretFieldErrors(fields));
-    }
     setErrors(nextErrors);
-    if (nextErrors.length > 0) {
-      if (exactRawJson?.ok === false) setFocusErrorSignal((current) => current + 1);
+    if (!data || nextErrors.length) {
+      if (!data && rawMode) setFocusErrorSignal((current) => current + 1);
       return;
     }
-    setReviewData(exactRawJson?.ok ? exactRawJson.data : secretDataFromFields(fields));
+    setReviewData(data);
     setStep('review');
   };
   const save = async () => {
@@ -114,17 +95,15 @@ export default function CreateSecretDrawer({ open, onClose, mount, currentPath, 
 
             <div className="border-t border-background-200 pt-4">
               <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2"><h3 className="text-xs font-semibold text-foreground-700">Secret data</h3><button type="button" onClick={() => setRawMode((current) => !current)} className="rounded border border-background-300 px-1.5 py-0.5 text-[10px] text-foreground-500 hover:text-foreground-800">{rawMode ? 'Structured fields' : 'Raw JSON'}</button></div>
+                <div className="flex items-center gap-2"><h3 className="text-xs font-semibold text-foreground-700">Secret data</h3><button type="button" onClick={() => draft.switchMode(rawMode ? 'fields' : 'json')} className="rounded border border-background-300 px-1.5 py-0.5 text-[10px] text-foreground-500 hover:text-foreground-800">{rawMode ? 'Structured fields' : 'Raw JSON'}</button></div>
               </div>
+              {draft.modeNotice && <p role="status">{draft.modeNotice}</p>}
               {rawMode ? (
                 <div className="flex min-h-[340px] flex-col">
                   <JsonSecretEditor
-                    value={rawJson}
-                    onChange={setRawJson}
-                    onFormat={() => {
-                      const exact = rawValidation.validateNow();
-                      if (exact.ok) setRawJson(formatSecretJson(exact.data));
-                    }}
+                    value={draft.rawJson}
+                    onChange={draft.setRawJson}
+                    onFormat={draft.formatJson}
                     validationError={parsedRawJson?.ok === false ? parsedRawJson.message : undefined}
                     validationLocation={parsedRawJson?.ok === false ? parsedRawJson.location : undefined}
                     focusErrorSignal={focusErrorSignal}
@@ -134,7 +113,7 @@ export default function CreateSecretDrawer({ open, onClose, mount, currentPath, 
                   />
                 </div>
               ) : (
-                <SecretFieldsEditor fields={fields} onChange={setFields} />
+                <SecretFieldsEditor fields={draft.fields} onChange={draft.setFields} />
               )}
             </div>
             <div className="rounded-md border border-background-200 bg-background-100 px-3 py-2 text-[11px] leading-5 text-foreground-500">Creation uses CAS 0, so Vault will reject the request if a secret already exists at this path.</div>

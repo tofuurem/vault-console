@@ -15,7 +15,8 @@ export function emptySecretField(): SecretField {
 
 /** True when every value is a string, so the document fits a key/value form. */
 export function isFlatStringSecret(data: SecretJsonObject): data is Readonly<Record<string, string>> {
-  return Object.values(data).every((value) => typeof value === 'string');
+  return Object.keys(data).every((key) => key.length > 0 && !/[\r\n]/.test(key))
+    && Object.values(data).every((value) => typeof value === 'string');
 }
 
 export function secretFieldsFromData(data: Readonly<Record<string, string>>): readonly SecretField[] {
@@ -24,15 +25,15 @@ export function secretFieldsFromData(data: Readonly<Record<string, string>>): re
 }
 
 function filledFields(fields: readonly SecretField[]): readonly SecretField[] {
-  return fields.filter((field) => field.key.trim() || field.value);
+  return fields.filter((field) => field.key || field.value);
 }
 
 export function secretFieldErrors(fields: readonly SecretField[]): readonly string[] {
   const filled = filledFields(fields);
   const errors: string[] = [];
   if (filled.length === 0) errors.push('Add at least one key/value pair.');
-  if (filled.some((field) => !field.key.trim())) errors.push('Every value needs a key.');
-  const keys = filled.map((field) => field.key.trim()).filter(Boolean);
+  if (filled.some((field) => !field.key)) errors.push('Every value needs a key.');
+  const keys = filled.map((field) => field.key).filter(Boolean);
   if (new Set(keys).size !== keys.length) errors.push('Secret keys must be unique.');
   return errors;
 }
@@ -40,7 +41,7 @@ export function secretFieldErrors(fields: readonly SecretField[]): readonly stri
 export function secretDataFromFields(fields: readonly SecretField[]): Readonly<Record<string, string>> {
   return Object.fromEntries(
     filledFields(fields)
-      .filter((field) => field.key.trim())
-      .map((field) => [field.key.trim(), field.value]),
+      .filter((field) => field.key)
+      .map((field) => [field.key, field.value]),
   );
 }

@@ -12,8 +12,8 @@ async function post(page: Page, path: string, data: object) {
   expect(response.status()).toBeGreaterThanOrEqual(200);
   expect(response.status()).toBeLessThan(300);
 }
-export const get = (page: Page, path: string) => page.request.get('/v1/'+path, {headers});
-export async function edit(page: Page, name: string, data: object) {
+const get = (page: Page, path: string) => page.request.get('/v1/'+path, {headers});
+async function edit(page: Page, name: string, data: object) {
   await post(page,'applications/data/'+name,{data});
   await page.goto('/explorer/applications?secret='+name);
   await button(page,'Edit secret').click();
@@ -116,4 +116,47 @@ test('06 A future deletion time must leave the current version readable',async({
   expect((await get(page,'applications/data/qa-scheduled')).ok()).toBe(true);
   await page.goto('/explorer/applications?secret=qa-scheduled');
   await expect(page.getByText('EXAMPLE',{exact:true})).toBeVisible();
+});
+
+test('07 Multiline field content survives a round trip',async({page})=>{
+  const dialog=await edit(page,'qa-lines',{LINES:'single'});
+  const value='first\nsecond\nthird';
+  await dialog.getByLabel('Value for LINES',{exact:true}).fill(value);
+  await dialog.getByRole('button',{name:'Save version 2'}).click();
+  await expect(dialog).toBeHidden();
+  expect((await (await get(page,'applications/data/qa-lines')).json()).data.data.LINES).toBe(value);
+});
+
+test('08 Existing key names are not trimmed when editing a different field',async({page})=>{
+  const dialog=await edit(page,'qa-fields',{' KEEP ':'sample',OTHER:'old'});
+  await dialog.getByLabel('Value for OTHER',{exact:true}).fill('new');
+  await dialog.getByRole('button',{name:'Save version 2'}).click();
+  await expect(dialog).toBeHidden();
+  expect(Object.keys((await (await get(page,'applications/data/qa-fields')).json()).data.data)).toContain(' KEEP ');
+});
+
+test('09 Creating a secret preserves entered fields when opening JSON',async({page})=>{
+  await page.goto('/explorer/applications');
+  await button(page,'Create secret').click();
+  await page.getByLabel('Secret key',{exact:true}).first().fill('ONE');
+  await page.getByLabel('Value for ONE',{exact:true}).fill('example');
+  await button(page,'Raw JSON').click();
+  const editor=page.getByLabel('Secret JSON editor');
+  await expect(editor).toBeVisible();
+  await expect.poll(()=>editor.evaluate(e=>e instanceof HTMLTextAreaElement?e.value:e.textContent)).toContain('ONE');
+});
+
+test('10 Raw JSON refuses unsafe numbers and duplicate properties', async ({ page }) => {
+  const dialog = await edit(page, 'qa-invalid-json', { child: { mode: 'original' } });
+  for (const [input, warning] of [
+    ['{"id":9007199254740993}', 'number cannot be saved safely'],
+    ['{"count":1e400}', 'number cannot be saved safely'],
+    ['{"child":{"mode":"first","mode":"second"}}', 'Duplicate property name'],
+  ]) {
+    await dialog.getByLabel('Secret JSON editor').fill(input);
+    await dialog.getByRole('button', { name: 'Save version 2' }).click();
+    await expect(dialog.getByRole('alert')).toContainText(warning);
+  }
+  const response = await get(page, 'applications/metadata/qa-invalid-json');
+  expect((await response.json()).data.current_version).toBe(1);
 });

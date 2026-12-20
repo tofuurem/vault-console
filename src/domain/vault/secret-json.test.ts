@@ -11,6 +11,19 @@ import {
 } from './secret-json';
 
 describe('secret JSON helpers', () => {
+  it.each(['9007199254740993', '1e400', '-1e-500', '0.1234567890123456789', '-0'])(
+    'rejects a number that would change on save: %s', (number) => {
+      expect(parseSecretJson('{"x":[' + number + ']}')).toMatchObject({ ok: false, location: { column: 7 } });
+    },
+  );
+
+  it('checks decoded names per object without echoing values or keys', () => {
+    const failed = parseSecretJson('{"x":[{"foo":1,"f\\u006fo":2}]}');
+    expect(failed).toMatchObject({ ok: false, message: expect.stringContaining('Duplicate') });
+    expect(JSON.stringify(failed)).not.toContain('foo');
+    expect(parseSecretJson('{"n":1e-8,"x":[{"n":1.20},{"n":"1e500"}]}').ok).toBe(true);
+  });
+
   it('parses a nested object without changing JSON value types', () => {
     const result = parseSecretJson('{"service":{"ports":[443,8443],"enabled":true},"fallback":null}');
 

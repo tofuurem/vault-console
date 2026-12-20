@@ -1,19 +1,12 @@
 import { useEffect, useState } from 'react';
 
-import { useDeferredSecretJsonValidation } from '@/application/json/useDeferredSecretJsonValidation';
-import type { DeferredSecretJsonValidation } from '@/application/json/useDeferredSecretJsonValidation';
+import { useNewSecretDraft, type SecretEditDraft } from './useSecretEditDraft';
+import SecretFieldsEditor from './SecretFieldsEditor';
 import Button from '@/components/base/Button';
 import Drawer from '@/components/base/Drawer';
 import type { KvV2WriteStrategy } from '@/domain/vault/kv-v2';
 import { normalizeVaultError } from '@/domain/vault/errors';
-import { formatSecretJson } from '@/domain/vault/secret-json';
 import JsonSecretEditor from './JsonSecretEditor';
-
-interface KeyValuePair {
-  readonly id: number;
-  readonly key: string;
-  readonly value: string;
-}
 
 interface WriteOnlySecretDrawerProps {
   readonly open: boolean;
@@ -27,12 +20,6 @@ interface WriteOnlySecretDrawerProps {
   ) => Promise<void>;
 }
 
-let nextPairId = 2;
-const initialPairs = (): KeyValuePair[] => [
-  { id: 1, key: '', value: '' },
-  { id: 2, key: '', value: '' },
-];
-
 export default function WriteOnlySecretDrawer({
   open,
   mount,
@@ -42,9 +29,8 @@ export default function WriteOnlySecretDrawer({
   onSave,
 }: WriteOnlySecretDrawerProps) {
   const [step, setStep] = useState<'edit' | 'review'>('edit');
-  const [pairs, setPairs] = useState<KeyValuePair[]>(initialPairs);
-  const [rawMode, setRawMode] = useState(false);
-  const [rawJson, setRawJson] = useState('{\n  \n}');
+  const draft = useNewSecretDraft(open && step === 'edit');
+  const resetDraft = draft.reset;
   const [unknownStrategy, setUnknownStrategy] = useState<'create-only' | 'unconditional'>('create-only');
   const [replacementAcknowledged, setReplacementAcknowledged] = useState(false);
   const [errors, setErrors] = useState<readonly string[]>([]);
@@ -52,9 +38,6 @@ export default function WriteOnlySecretDrawer({
   const [saving, setSaving] = useState(false);
   const [focusErrorSignal, setFocusErrorSignal] = useState(0);
   const [reviewData, setReviewData] = useState<Readonly<Record<string, unknown>>>();
-  const rawValidation = useDeferredSecretJsonValidation(rawJson, {
-    enabled: open && rawMode && step === 'edit',
-  });
   const strategy: KvV2WriteStrategy = currentVersion === undefined
     ? { type: unknownStrategy }
     : { type: 'check-and-set', version: currentVersion };
@@ -62,9 +45,7 @@ export default function WriteOnlySecretDrawer({
   useEffect(() => {
     if (!open) return;
     setStep('edit');
-    setPairs(initialPairs());
-    setRawMode(false);
-    setRawJson('{\n  \n}');
+    resetDraft({});
     setUnknownStrategy('create-only');
     setReplacementAcknowledged(false);
     setErrors([]);
@@ -72,39 +53,20 @@ export default function WriteOnlySecretDrawer({
     setSaving(false);
     setFocusErrorSignal(0);
     setReviewData(undefined);
-  }, [currentVersion, mount, open, path]);
+  }, [currentVersion, mount, open, path, resetDraft]);
 
   const requestClose = () => {
     if (!saving) onClose();
   };
-  const updatePair = (id: number, field: 'key' | 'value', value: string) => {
-    setPairs((current) => current.map((pair) => (
-      pair.id === id ? { ...pair, [field]: value } : pair
-    )));
-  };
-  const structuredData = (): Readonly<Record<string, unknown>> => Object.fromEntries(
-    pairs
-      .filter((pair) => pair.key.trim())
-      .map((pair) => [pair.key.trim(), pair.value]),
-  );
   const review = () => {
     const nextErrors: string[] = [];
-    const exactRawJson = rawMode ? rawValidation.validateNow() : undefined;
-    if (exactRawJson?.ok === false) {
-      nextErrors.push('Fix the highlighted JSON error before review.');
-    } else if (!rawMode) {
-      const filled = pairs.filter((pair) => pair.key.trim() || pair.value);
-      if (!filled.length) nextErrors.push('Add at least one key/value pair.');
-      if (filled.some((pair) => !pair.key.trim())) nextErrors.push('Every value needs a key.');
-      const keys = filled.map((pair) => pair.key.trim()).filter(Boolean);
-      if (new Set(keys).size !== keys.length) nextErrors.push('Secret keys must be unique.');
-    }
+    const data = draft.review(nextErrors);
     setErrors(nextErrors);
-    if (nextErrors.length > 0) {
-      if (exactRawJson?.ok === false) setFocusErrorSignal((current) => current + 1);
+    if (!data || nextErrors.length) {
+      if (!data && draft.mode === 'json') setFocusErrorSignal((current) => current + 1);
       return;
     }
-    setReviewData(exactRawJson?.ok ? exactRawJson.data : structuredData());
+    setReviewData(data);
     setReplacementAcknowledged(false);
     setStep('review');
   };
@@ -155,22 +117,9 @@ export default function WriteOnlySecretDrawer({
 
         {step === 'edit' ? (
           <WriteOnlyEditStep
-            rawMode={rawMode}
-            onRawModeChange={setRawMode}
-            rawJson={rawJson}
-            onRawJsonChange={setRawJson}
-            rawValidation={rawValidation}
+            draft={draft}
             focusErrorSignal={focusErrorSignal}
             saving={saving}
-            pairs={pairs}
-            onPairUpdate={updatePair}
-            onPairAdd={() => setPairs((current) => [
-              ...current,
-              { id: ++nextPairId, key: '', value: '' },
-            ])}
-            onPairRemove={(id) => setPairs((current) => (
-              current.filter((candidate) => candidate.id !== id)
-            ))}
             currentVersion={currentVersion}
             unknownStrategy={unknownStrategy}
             onUnknownStrategyChange={setUnknownStrategy}
@@ -197,17 +146,9 @@ export default function WriteOnlySecretDrawer({
 }
 
 interface WriteOnlyEditStepProps {
-  readonly rawMode: boolean;
-  readonly onRawModeChange: (value: boolean) => void;
-  readonly rawJson: string;
-  readonly onRawJsonChange: (value: string) => void;
-  readonly rawValidation: DeferredSecretJsonValidation;
+  readonly draft: SecretEditDraft;
   readonly focusErrorSignal: number;
   readonly saving: boolean;
-  readonly pairs: readonly KeyValuePair[];
-  readonly onPairUpdate: (id: number, field: 'key' | 'value', value: string) => void;
-  readonly onPairAdd: () => void;
-  readonly onPairRemove: (id: number) => void;
   readonly currentVersion?: number;
   readonly unknownStrategy: 'create-only' | 'unconditional';
   readonly onUnknownStrategyChange: (value: 'create-only' | 'unconditional') => void;
@@ -216,39 +157,37 @@ interface WriteOnlyEditStepProps {
 }
 
 function WriteOnlyEditStep(props: WriteOnlyEditStepProps) {
-  const parsed = props.rawValidation.result;
-  const format = () => {
-    const exact = props.rawValidation.validateNow();
-    if (exact.ok) props.onRawJsonChange(formatSecretJson(exact.data));
-  };
+  const { draft } = props;
+  const rawMode = draft.mode === 'json';
+  const parsed = draft.validation.result;
   return (
     <>
       <div>
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h3 className="text-xs font-semibold text-foreground-700">Complete replacement data</h3>
-            <button type="button" onClick={() => props.onRawModeChange(!props.rawMode)} className="rounded border border-background-300 px-1.5 py-0.5 text-[10px] text-foreground-500 hover:text-foreground-800">
-              {props.rawMode ? 'Structured fields' : 'Raw JSON'}
+            <button type="button" onClick={() => draft.switchMode(rawMode ? 'fields' : 'json')} className="rounded border border-background-300 px-1.5 py-0.5 text-[10px] text-foreground-500 hover:text-foreground-800">
+              {rawMode ? 'Structured fields' : 'Raw JSON'}
             </button>
           </div>
-          {!props.rawMode && <button type="button" onClick={props.onPairAdd} className="text-xs text-primary-600 hover:text-primary-700">+ Add field</button>}
         </div>
-        {props.rawMode ? (
+        {draft.modeNotice && <p role="status">{draft.modeNotice}</p>}
+        {rawMode ? (
           <div className="flex min-h-[320px] flex-col">
             <JsonSecretEditor
-              value={props.rawJson}
-              onChange={props.onRawJsonChange}
-              onFormat={format}
+              value={draft.rawJson}
+              onChange={draft.setRawJson}
+              onFormat={draft.formatJson}
               validationError={parsed?.ok === false ? parsed.message : undefined}
               validationLocation={parsed?.ok === false ? parsed.location : undefined}
               focusErrorSignal={props.focusErrorSignal}
               disabled={props.saving}
-              largeDocument={props.rawValidation.isLarge}
-              validationPending={props.rawValidation.status === 'pending'}
+              largeDocument={draft.validation.isLarge}
+              validationPending={draft.validation.status === 'pending'}
             />
           </div>
         ) : (
-          <WriteOnlyFields pairs={props.pairs} onUpdate={props.onPairUpdate} onRemove={props.onPairRemove} />
+          <SecretFieldsEditor fields={draft.fields} onChange={draft.setFields} disabled={props.saving} />
         )}
       </div>
       <WriteOnlyStrategy
@@ -261,28 +200,6 @@ function WriteOnlyEditStep(props: WriteOnlyEditStepProps) {
         <Button size="sm" variant="primary" onClick={props.onReview}>Review write</Button>
       </div>
     </>
-  );
-}
-
-function WriteOnlyFields({
-  pairs,
-  onUpdate,
-  onRemove,
-}: {
-  readonly pairs: readonly KeyValuePair[];
-  readonly onUpdate: WriteOnlyEditStepProps['onPairUpdate'];
-  readonly onRemove: WriteOnlyEditStepProps['onPairRemove'];
-}) {
-  return (
-    <div className="space-y-1.5">
-      {pairs.map((pair) => (
-        <div key={pair.id} data-testid="write-only-field-row" className="grid min-w-0 grid-cols-[minmax(0,1fr)_44px] gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_32px]">
-          <input aria-label="Secret key" value={pair.key} onChange={(event) => onUpdate(pair.id, 'key', event.target.value)} placeholder="KEY" className="col-span-2 h-11 min-w-0 w-full rounded-md border border-background-300 bg-background-50 px-2 font-mono text-xs focus:border-primary-400 focus:outline-none sm:col-span-1 sm:h-8" />
-          <input aria-label={`Value for ${pair.key || 'new key'}`} value={pair.value} onChange={(event) => onUpdate(pair.id, 'value', event.target.value)} placeholder="value" className="h-11 min-w-0 w-full rounded-md border border-background-300 bg-background-50 px-2 font-mono text-xs focus:border-primary-400 focus:outline-none sm:h-8" />
-          <button type="button" aria-label="Remove field" disabled={pairs.length === 1} onClick={() => onRemove(pair.id)} className="flex h-11 w-11 items-center justify-center rounded-md text-foreground-400 hover:bg-danger-50 hover:text-danger-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-400 disabled:opacity-30 sm:h-8 sm:w-8"><i className="ri-close-line" aria-hidden="true" /></button>
-        </div>
-      ))}
-    </div>
   );
 }
 

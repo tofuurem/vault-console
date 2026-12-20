@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { useDeferredSecretJsonValidation } from '@/application/json/useDeferredSecretJsonValidation';
 import {
+  emptySecretField,
   isFlatStringSecret,
   secretDataFromFields,
   secretFieldErrors,
@@ -30,10 +31,10 @@ const EMPTY_DOCUMENT_ERROR = 'Add at least one key/value pair.';
  * never coerces numbers, booleans, or nested data.
  */
 export function useSecretEditDraft(original: SecretJsonObject | undefined, active: boolean) {
-  const [mode, setMode] = useState<SecretEditorMode>('json');
+  const [mode, setMode] = useState<SecretEditorMode>('fields');
   const [rawJson, setRawJson] = useState('{}');
   const [initialJson, setInitialJson] = useState('{}');
-  const [fields, setFields] = useState<readonly SecretField[]>([]);
+  const [fields, setFields] = useState<readonly SecretField[]>(() => [emptySecretField(), emptySecretField()]);
   const [modeNotice, setModeNotice] = useState('');
   const validation = useDeferredSecretJsonValidation(rawJson, { enabled: active && mode === 'json' });
 
@@ -43,7 +44,7 @@ export function useSecretEditDraft(original: SecretJsonObject | undefined, activ
     setInitialJson(formatted);
     setModeNotice('');
     if (isFlatStringSecret(data)) {
-      setFields(secretFieldsFromData(data));
+      setFields(Object.keys(data).length ? secretFieldsFromData(data) : [emptySecretField(), emptySecretField()]);
       setMode('fields');
     } else {
       setFields([]);
@@ -54,7 +55,8 @@ export function useSecretEditDraft(original: SecretJsonObject | undefined, activ
   const fieldsData = useMemo(() => secretDataFromFields(fields), [fields]);
   const fieldErrors = mode === 'fields' ? secretFieldErrors(fields) : [];
   const currentJson = mode === 'fields' ? formatSecretJson(fieldsData) : rawJson;
-  const dirty = currentJson !== initialJson;
+  const dirty = currentJson !== initialJson
+    || fieldErrors.some((message) => message !== EMPTY_DOCUMENT_ERROR);
   const currentData = mode === 'fields'
     ? fieldsData
     : validation.result?.ok ? validation.result.data : undefined;
@@ -82,7 +84,7 @@ export function useSecretEditDraft(original: SecretJsonObject | undefined, activ
       return;
     }
     if (!isFlatStringSecret(exact.data)) {
-      setModeNotice('Nested, numeric, and boolean values can only be edited as JSON.');
+      setModeNotice('Nested values, non-string values and unsupported field names can only be edited as JSON.');
       return;
     }
     setFields(secretFieldsFromData(exact.data));
@@ -123,3 +125,17 @@ export function useSecretEditDraft(original: SecretJsonObject | undefined, activ
 }
 
 export type SecretEditDraft = ReturnType<typeof useSecretEditDraft>;
+
+export function useNewSecretDraft(active: boolean) {
+  const draft = useSecretEditDraft(undefined, active);
+  const review = (errors: string[]) => {
+    const checked = draft.check();
+    if (!checked.ok) {
+      errors.push(...(checked.reason === 'fields' ? checked.messages : ['Fix the highlighted JSON error before review.']));
+      return undefined;
+    }
+    if (!Object.keys(checked.data).length) errors.push(EMPTY_DOCUMENT_ERROR);
+    return checked.data;
+  };
+  return { ...draft, review };
+}

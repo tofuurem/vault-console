@@ -13,9 +13,11 @@ describe('secret fields', () => {
     expect(isFlatStringSecret({ port: 5432 })).toBe(false);
     expect(isFlatStringSecret({ options: { ssl: true } })).toBe(false);
     expect(isFlatStringSecret({})).toBe(true);
+    expect(isFlatStringSecret({ '': 'preserve' })).toBe(false);
+    expect(isFlatStringSecret({ 'A\nB': 'line' })).toBe(false);
   });
 
-  it('round-trips a flat document and trims keys but not values', () => {
+  it('round-trips a flat document and preserves keys and values', () => {
     const fields = secretFieldsFromData({ user: 'svc', password: ' keep spaces ' });
     expect(fields.map(({ key, value }) => [key, value])).toEqual([
       ['user', 'svc'],
@@ -25,7 +27,7 @@ describe('secret fields', () => {
       ...fields,
       { id: -1, key: '  token ', value: 't' },
       { id: -2, key: '', value: '' },
-    ])).toEqual({ user: 'svc', password: ' keep spaces ', token: 't' });
+    ])).toEqual({ user: 'svc', password: ' keep spaces ', '  token ': 't' });
   });
 
   it('starts an empty document with one blank row', () => {
@@ -37,7 +39,7 @@ describe('secret fields', () => {
     expect(secretFieldErrors([{ id: 1, key: '', value: 'orphan' }])).toEqual(['Every value needs a key.']);
     expect(secretFieldErrors([
       { id: 1, key: 'a', value: '1' },
-      { id: 2, key: ' a ', value: '2' },
+      { id: 2, key: 'a', value: '2' },
     ])).toEqual(['Secret keys must be unique.']);
     expect(secretFieldErrors([{ id: 1, key: 'a', value: '' }])).toEqual([]);
   });

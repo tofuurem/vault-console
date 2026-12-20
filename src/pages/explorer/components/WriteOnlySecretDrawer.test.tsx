@@ -45,9 +45,9 @@ describe('WriteOnlySecretDrawer', () => {
       />,
     );
 
-    expect(screen.getAllByTestId('write-only-field-row')[0]).toHaveClass(
+    expect(screen.getAllByLabelText('Secret key')[0].parentElement).toHaveClass(
       'grid-cols-[minmax(0,1fr)_44px]',
-      'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_32px]',
+      'sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_32px]',
     );
     await user.type(screen.getAllByLabelText('Secret key')[0], 'USERNAME');
     await user.type(screen.getByLabelText('Value for USERNAME'), 'billing');

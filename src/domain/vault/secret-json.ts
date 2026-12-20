@@ -93,6 +93,44 @@ function syntaxReason(source: string, location: SecretJsonLocation): string {
   return 'unexpected or missing JSON token';
 }
 
+// Compare decimal significand and exponent, ignoring notation and insignificant zeros.
+function decimal(value: string): string {
+  const [mantissa, exp = '0'] = value.toLowerCase().split('e');
+  const [whole, fraction = ''] = mantissa.split('.');
+  const digits = (whole.replace('-', '') + fraction).replace(/^0+/, '');
+  if (!digits) return '0';
+  const significant = digits.replace(/0+$/, '');
+  return significant + 'e' + (Number(exp) - fraction.length + digits.length - significant.length);
+}
+
+function exactNumber(source: string): boolean {
+  const value = Number(source);
+  if (!Number.isFinite(value) || Object.is(value, -0)) return false;
+  if (Number.isInteger(value) && !Number.isSafeInteger(value)) return false;
+  return decimal(source) === decimal(String(value));
+}
+
+// Run on syntactically valid JSON only. Walk the original tokens, before returning
+// the parsed object, to detect information JSON.parse would silently discard.
+function findLoss(source: string): { offset: number; reason: string } | undefined {
+  const scopes: Set<string>[] = [];
+  const tokens = /"(?:[^"\\]|\\.)*"\s*:?|[{}]|-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?/g;
+  for (const match of source.matchAll(tokens)) {
+    const token = match[0];
+    if (token === '{') scopes.push(new Set());
+    else if (token === '}') scopes.pop();
+    else if (token.endsWith(':')) {
+      const keys = scopes[scopes.length - 1];
+      const name = JSON.parse(token.slice(0, -1)) as string;
+      if (keys.has(name)) return { offset: match.index!, reason: 'Duplicate property name in this object.' };
+      keys.add(name);
+    } else if (!token.startsWith('"') && !exactNumber(token)) {
+      return { offset: match.index!, reason: 'This number cannot be saved safely. Use a string if the consumer supports it.' };
+    }
+  }
+  return undefined;
+}
+
 export function parseSecretJson(source: string): SecretJsonParseResult {
   let parsed: unknown;
   try {
@@ -114,6 +152,12 @@ export function parseSecretJson(source: string): SecretJsonParseResult {
       message: 'Secret JSON must have an object at the root.',
       location: offsetLocation(source, 0),
     };
+  }
+  const loss = findLoss(source);
+  if (loss) {
+    const location = offsetLocation(source, loss.offset);
+    const message = loss.reason + ' Line ' + location.line + ', column ' + location.column + '.';
+    return { ok: false, kind: 'syntax', message, location };
   }
   return { ok: true, data: parsed };
 }

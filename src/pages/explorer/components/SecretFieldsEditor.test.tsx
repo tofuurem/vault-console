@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { SecretField } from '@/domain/vault/secret-fields';
 import SecretFieldsEditor from './SecretFieldsEditor';
@@ -12,6 +12,15 @@ function Harness({ initial }: { readonly initial: readonly SecretField[] }) {
 }
 
 describe('SecretFieldsEditor', () => {
+  it('retains pasted line endings without displaying the pasted value', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<SecretFieldsEditor fields={[{id: 1, key: 'PEM', value: ''}]} onChange={onChange} />);
+    await user.click(screen.getByLabelText('Value for PEM'));
+    await user.paste('one\r\ntwo\r\n');
+    expect(onChange).toHaveBeenCalledWith([{id: 1, key: 'PEM', value: 'one\r\ntwo\r\n'}]);
+  });
+
   it('masks values until revealed and generates a strong password in place', async () => {
     const user = userEvent.setup();
     render(<Harness initial={[{ id: 1, key: 'PASSWORD', value: 'old' }]} />);

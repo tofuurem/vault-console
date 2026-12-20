@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { generateSecurePassword } from '@/domain/access-control/password';
 import { emptySecretField, type SecretField } from '@/domain/vault/secret-fields';
@@ -47,20 +47,8 @@ export default function SecretFieldsEditor({ fields, onChange, disabled = false 
               className={`${INPUT} col-span-2 sm:col-span-1`}
             />
             <div className="relative min-w-0">
-              <input
-                aria-label={`Value for ${label}`}
-                type={visible ? 'text' : 'password'}
-                value={field.value}
-                onChange={(event) => update(field.id, { value: event.target.value })}
-                placeholder="value"
-                autoComplete="off"
-                spellCheck={false}
-                data-1p-ignore="true"
-                data-lpignore="true"
-                data-bwignore="true"
-                disabled={disabled}
-                className={`${INPUT} pr-20 sm:pr-14`}
-              />
+              <SecretValueInput label={label} value={field.value} visible={visible} disabled={disabled}
+                onChange={(value) => update(field.id, { value })} />
               <div className="absolute inset-y-0 right-1 flex items-center gap-0.5">
                 <button
                   type="button"
@@ -106,5 +94,50 @@ export default function SecretFieldsEditor({ fields, onChange, disabled = false 
         Add field
       </button>
     </div>
+  );
+}
+
+function SecretValueInput({ label, value, visible, disabled, onChange }: {
+  label: string; value: string; visible: boolean; disabled?: boolean; onChange(value: string): void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [editingLines, setEditingLines] = useState(false);
+  const multiline = /[\r\n]/.test(value);
+  // Native password inputs collapse line breaks before React receives the change.
+  useEffect(() => {
+    const field = input.current;
+    if (!field || multiline) return;
+    const insert = (event: InputEvent | ClipboardEvent, text: string | null | undefined) => {
+      if (!text || !/[\r\n]/.test(text)) return;
+      event.preventDefault();
+      onChange(value.slice(0, field.selectionStart ?? 0) + text + value.slice(field.selectionEnd ?? value.length));
+    };
+    const paste = (e: ClipboardEvent) => insert(e, e.clipboardData?.getData('text/plain'));
+    const beforeInput = (e: InputEvent) => insert(e, e.data);
+    field.addEventListener('paste', paste);
+    field.addEventListener('beforeinput', beforeInput);
+    return () => {
+      field.removeEventListener('paste', paste);
+      field.removeEventListener('beforeinput', beforeInput);
+    };
+  }, [multiline, value, onChange, editingLines]);
+
+  const common = {
+    'aria-label': `Value for ${label}`, autoComplete: 'off', spellCheck: false, disabled,
+    'data-1p-ignore': 'true', 'data-lpignore': 'true', 'data-bwignore': 'true',
+  };
+  if (visible && (multiline || editingLines)) {
+    return <textarea {...common} onFocus={() => setEditingLines(true)} onBlur={() => setEditingLines(false)} className={`${INPUT} min-h-28 py-2 pr-20`} value={value}
+      onChange={(event) => onChange(value.includes('\r\n')
+        ? event.target.value.replace(/\n/g, '\r\n') : event.target.value)} />;
+  }
+  return (
+    <>
+      <input {...common} ref={input} type={visible ? 'text' : 'password'}
+        value={multiline ? '••••••••' : value} readOnly={multiline}
+        onChange={(event) => onChange(event.target.value)} placeholder="value"
+        className={`${INPUT} pr-20 sm:pr-14`} />
+      {multiline && <p className="mt-1 pr-16 text-xs">Multiline value. Reveal to edit.</p>}
+    </>
   );
 }

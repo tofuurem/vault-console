@@ -23,6 +23,7 @@ export interface VaultRequestOptions {
    * explanation; other requests keep the fixed safe messages.
    */
   readonly includeReason?: boolean;
+  readonly strictSecretJson?: boolean;
   readonly onServerDate?: (date: string | null) => void;
 }
 
@@ -187,6 +188,12 @@ async function parseResponse(response: Response, options: VaultRequestOptions, s
   if (response.status === 204) return null;
 
   try {
+    if (options.strictSecretJson) {
+      const { parseSecretJson } = await import('@/domain/vault/secret-json');
+      const parsed = parseSecretJson(await response.text());
+      if (!parsed.ok) throw new VaultError('invalid-response');
+      return parsed.data;
+    }
     return await response.json();
   } catch (error) {
     throw new VaultError('invalid-response', {

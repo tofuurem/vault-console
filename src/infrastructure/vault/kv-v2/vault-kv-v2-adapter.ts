@@ -149,6 +149,7 @@ export class VaultKvV2Adapter implements KvV2Gateway {
     const clock = responseClock();
     const response = asObject(
       await this.client.request(session.serverUrl, kvPath(mount, 'data', path), {
+        strictSecretJson: true,
         onServerDate: clock.onServerDate,
         token: session.token,
         query: { version },
