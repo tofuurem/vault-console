@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 
+import { useKvSearch } from '@/application/vault/search/KvSearchContext';
 import { useRuntimeConfig } from '@/application/config/RuntimeConfigContext';
 import { useNavigationHistory } from '@/application/navigation-history/NavigationHistoryContext';
 import { NavigationHistoryProvider } from '@/application/navigation-history/NavigationHistoryProvider';
@@ -51,6 +52,22 @@ export default function AuthenticatedAppShell() {
       </NavigationHistoryProvider>
     </ShortcutProvider>
   );
+}
+
+function useForgetReplacedMounts(mounts: readonly KvV2Mount[]) {
+  const search = useKvSearch();
+  const history = useNavigationHistory();
+  const previous = useRef(mounts);
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = mounts;
+    if (old === mounts) return;
+    for (const mount of old) {
+      if (mounts.some((item) => item.path === mount.path && item.accessor === mount.accessor)) continue;
+      search.removeMount?.(mount.path);
+      history.removeMount?.(mount.path);
+    }
+  }, [mounts, search, history]);
 }
 
 function AuthenticatedWorkspace() {
@@ -104,6 +121,7 @@ function AuthenticatedWorkspace() {
   const [createMountOpen, setCreateMountOpen] = useState(false);
 
   const mounts = mountsState.data ?? NO_MOUNTS;
+  useForgetReplacedMounts(mounts);
   const explorer = matchPath('/explorer/:mount/*', location.pathname);
   const activeMount = explorer?.params.mount ? decodeURIComponent(explorer.params.mount) : '';
   const activePath = explorer?.params['*'] ?? '';

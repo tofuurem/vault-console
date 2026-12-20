@@ -49,7 +49,7 @@ export default function ExplorerDialogs({
   const deleteKeys = bulk.deleteKeys.state;
   return (
     <>
-      <CreateSecretDrawer open={overlays.create.open} onClose={overlays.create.close} mount={activeMount} currentPath={activePath} onSave={mutations.createSecret} />
+      <CreateSecretDrawer key={activePath} open={overlays.create.open} onClose={overlays.create.close} mount={activeMount} currentPath={activePath} onSave={mutations.createSecret} />
       <WriteOnlySecretDrawer
         open={overlays.writeOnly.open}
         mount={activeMount}

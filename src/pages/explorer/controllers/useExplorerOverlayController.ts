@@ -5,6 +5,7 @@ import type { SecretWorkspaceMode } from '../components/SecretWorkspace';
 export function useExplorerOverlayController(
   activeMount: string,
   selectedPath: string | null,
+  directory: string,
 ) {
   const [createOpen, setCreateOpen] = useState(false);
   const [workspaceMode, setWorkspaceMode] = useState<SecretWorkspaceMode | null>(null);
@@ -17,6 +18,7 @@ export function useExplorerOverlayController(
     setWriteOnlyOpen(false);
     setMetadataOpen(false);
   }, [activeMount, selectedPath]);
+  useEffect(() => setCreateOpen(false), [activeMount, directory]);
   useEffect(() => setMountConfigOpen(false), [activeMount]);
 
   return {

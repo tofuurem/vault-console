@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect, useState, type ComponentProps } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { bindKvMount } from '@/application/vault/bind-kv-mount';
+import { KvV2GatewayContext, useKvV2Gateway } from '@/application/vault/KvV2GatewayContext';
 import { useAuthenticatedShell } from '@/app/authenticated-shell';
 import { useNavigationHistory } from '@/application/navigation-history/NavigationHistoryContext';
 import { useToast } from '@/application/notifications/ToastContext';
@@ -84,6 +86,19 @@ function canEditMetadata(
 }
 
 export default function ExplorerPage() {
+  const { mount } = useParams();
+  const { mountsState } = useAuthenticatedShell();
+  const instance = mountsState.data?.find((item) => item.path === mount);
+  const gateway = useKvV2Gateway();
+  const scoped = useMemo(() => instance ? bindKvMount(gateway, instance) : gateway, [gateway, instance]);
+  return (
+    <KvV2GatewayContext.Provider value={scoped}>
+      <ExplorerWorkspace key={instance?.accessor ?? ''} />
+    </KvV2GatewayContext.Provider>
+  );
+}
+
+function ExplorerWorkspace() {
   const navigate = useNavigate();
   const params = useParams<{ mount?: string; '*': string }>();
   const [searchParams] = useSearchParams();
@@ -114,7 +129,7 @@ export default function ExplorerPage() {
     ? permissionsState.data
     : undefined;
   const clearSelection = () => setSelectionClearKey((current) => current + 1);
-  const overlays = useExplorerOverlayController(activeMount, selectedPath);
+  const overlays = useExplorerOverlayController(activeMount, selectedPath, activePath);
   const mutations = useExplorerMutationController({
     activeMount,
     activePath,

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useRef } from 'react';
 
 import { vaultQueryKeys } from '@/application/query/vault-query-keys';
@@ -16,15 +16,33 @@ export const engineQueryKeys = {
   mount: (path: string) => [...vaultQueryKeys.all, 'engine', path] as const,
 };
 
+function clearMountQueries(client: QueryClient, path: string) {
+  // Removing the queries also cancels any in-flight reads before the new mount is rendered.
+  client.removeQueries({
+    predicate: ({ queryKey }) => queryKey[0] === 'vault' && queryKey[2] === path
+      && ['engine', 'kv-directory', 'kv-secret', 'kv-permissions', 'kv-mount-config', 'kv-mount-config-permissions'].includes(String(queryKey[1])),
+  });
+}
+
 /** Every secrets engine the token can see, including KV mounts. */
 export function useMountDiscovery() {
   const { engines } = useEnginesGateways();
   const vault = useVaultSession();
+  const client = useQueryClient();
   const query = useQuery({
     queryKey: engineQueryKeys.all(),
-    queryFn: async ({ signal }) => engines.discoverMounts
-      ? engines.discoverMounts(vault.session!, signal)
-      : { engines: await engines.listEngines(vault.session!, signal), appRoleMounts: [] },
+    queryFn: async ({ signal }) => {
+      const next = engines.discoverMounts
+        ? await engines.discoverMounts(vault.session!, signal)
+        : { engines: await engines.listEngines(vault.session!, signal), appRoleMounts: [] };
+      signal.throwIfAborted();
+      const current = client.getQueryData<MountDiscovery>(engineQueryKeys.all());
+      const accessors = new Map(next.engines.map((engine) => [engine.path, engine.accessor]));
+      for (const engine of current?.engines ?? []) {
+        if (accessors.get(engine.path) !== engine.accessor) clearMountQueries(client, engine.path);
+      }
+      return next;
+    },
     enabled: Boolean(vault.session),
   });
   useSessionExpiryFromErrors(vault.expireSession, query.error);
@@ -128,13 +146,7 @@ export function useDisableEngine(target: EngineRemovalTarget, enabled = true) {
       }
     },
     onSuccess: async () => {
-      const scoped = {
-        predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
-          queryKey[0] === 'vault' && queryKey[2] === path
-          && ['engine', 'kv-directory', 'kv-secret', 'kv-permissions', 'kv-mount-config', 'kv-mount-config-permissions'].includes(String(queryKey[1])),
-      };
-      await queryClient.cancelQueries(scoped);
-      queryClient.removeQueries(scoped);
+      clearMountQueries(queryClient, path);
       queryClient.setQueryData<MountDiscovery>(engineQueryKeys.all(), (data) =>
         data && { ...data, engines: data.engines.filter((item) => item.accessor !== accessor || item.path !== path) });
       await invalidate();
