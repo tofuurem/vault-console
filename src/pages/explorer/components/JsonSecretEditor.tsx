@@ -77,7 +77,7 @@ export default function JsonSecretEditor({
   }, [focusErrorSignal]);
 
   return (
-    <section aria-labelledby={`${hintId}-title`} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-background-300 bg-background-50">
+    <section aria-labelledby={`${hintId}-title`} className="flex min-h-min flex-1 flex-col overflow-hidden rounded-lg border border-background-300 bg-background-50">
       <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-background-200 bg-background-100 px-3 py-1.5">
         <div className="flex items-center gap-2">
           <i className="ri-braces-line text-sm text-primary-500" aria-hidden="true" />

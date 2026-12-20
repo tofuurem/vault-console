@@ -21,7 +21,7 @@ export default function CenteredPanelLayout({
     <main
       id="main-content"
       tabIndex={-1}
-      className="relative flex h-full items-start justify-center overflow-auto bg-background-100 px-4 py-8 sm:items-center"
+      className="relative flex h-full items-start justify-center overflow-auto bg-background-100 px-4 py-8"
     >
       <div
         aria-hidden="true"
@@ -29,7 +29,7 @@ export default function CenteredPanelLayout({
       />
       <section
         aria-labelledby={labelledBy}
-        className={`relative w-full ${WIDTHS[width]} overflow-hidden rounded-xl border border-background-300 bg-background-50 shadow-xl shadow-overlay/10`}
+        className={`relative w-full sm:my-auto ${WIDTHS[width]} overflow-hidden rounded-xl border border-background-300 bg-background-50 shadow-xl shadow-overlay/10`}
       >
         {children}
       </section>

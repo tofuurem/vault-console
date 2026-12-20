@@ -18,7 +18,7 @@ interface SecretEditPanelProps {
 function ChangeCounters({ draft }: { readonly draft: SecretEditDraft }) {
   const { changes } = draft;
   return (
-    <div className="flex items-center gap-1.5 text-[10px]">
+    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
       <span className="rounded bg-success-50 px-2 py-1 font-medium text-success-700"><strong className="mr-1 font-mono tabular-nums">{changes.added}</strong>added</span>
       <span className="rounded bg-warning-50 px-2 py-1 font-medium text-warning-700"><strong className="mr-1 font-mono tabular-nums">{changes.changed}</strong>changed</span>
       <span className="rounded bg-danger-50 px-2 py-1 font-medium text-danger-700"><strong className="mr-1 font-mono tabular-nums">{changes.removed}</strong>removed</span>
@@ -35,9 +35,9 @@ export default function SecretEditPanel({
 }: SecretEditPanelProps) {
   const { validation } = draft;
   return (
-    <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-background-100 p-3 sm:p-5" id="secret-workspace-content">
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="radiogroup" aria-label="Editor view" className="inline-flex rounded-md border border-background-300 bg-background-50 p-0.5">
+    <main className="flex min-h-min flex-1 flex-col gap-3 bg-background-100 p-3 sm:p-5" id="secret-workspace-content">
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
+        <div role="radiogroup" aria-label="Editor view" className="inline-flex flex-wrap rounded-md border border-background-300 bg-background-50 p-0.5">
           {MODES.map(([mode, label, icon]) => (
             <button
               key={mode}
@@ -59,7 +59,7 @@ export default function SecretEditPanel({
       </div>
 
       {draft.mode === 'fields' ? (
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="min-h-48 flex-1 overflow-auto">
           <section aria-label="Secret fields" className="max-w-4xl rounded-lg border border-background-300 bg-background-50 p-3">
             <SecretFieldsEditor fields={draft.fields} onChange={draft.setFields} disabled={saving} />
           </section>

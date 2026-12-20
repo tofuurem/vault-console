@@ -57,7 +57,7 @@ export default function RolesList({
   }, [onFocusRestored, restoreFocusRoleName, roles]);
 
   return (
-    <section aria-labelledby="roles-heading" className="flex min-h-0 flex-1 flex-col">
+    <section aria-labelledby="roles-heading" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="shrink-0 border-b border-background-200 px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

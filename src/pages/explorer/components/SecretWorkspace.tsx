@@ -146,7 +146,7 @@ export default function SecretWorkspace({
         aria-labelledby={titleId}
         aria-busy={saving}
         tabIndex={-1}
-        className="flex h-full min-h-0 flex-col bg-background-50"
+        className="flex h-full min-h-0 flex-col overflow-y-auto overscroll-contain bg-background-50"
       >
         <header className="shrink-0 border-b border-background-200 bg-background-50">
           <div className="flex min-h-14 flex-wrap items-center gap-3 px-3 py-2 sm:px-5">
