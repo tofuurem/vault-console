@@ -1,3 +1,4 @@
+import { readableVersion } from '@/domain/vault/kv-version-state';
 import { useEffect, useMemo, useState } from 'react';
 
 import Button from '@/components/base/Button';
@@ -42,7 +43,7 @@ export default function VersionComparison({
   loadVersion,
   onRestore,
 }: VersionComparisonProps) {
-  const readableVersions = useMemo(() => history?.versions.filter((version) => !version.destroyed && !version.deletionTime) ?? [], [history]);
+  const readableVersions = useMemo(() => history?.versions.filter((version) => readableVersion(version)) ?? [], [history]);
   const [leftVersion, setLeftVersion] = useState<number>();
   const [rightVersion, setRightVersion] = useState<number>();
   const [loaded, setLoaded] = useState<Readonly<Record<number, KvV2Secret>>>({});

@@ -1,3 +1,4 @@
+import { readableVersion } from '@/domain/vault/kv-version-state';
 import { kvActionPaths } from '@/application/vault/useKvActionPermissions';
 import type {
   KvV2Gateway,
@@ -111,7 +112,7 @@ export async function prepareBulkSoftDelete({
         const current = history.versions.find(
           (version) => version.version === history.currentVersion,
         );
-        if (!current || current.destroyed || current.deletionTime) {
+        if (!current || !readableVersion(current)) {
           return {
             excluded: {
               path,

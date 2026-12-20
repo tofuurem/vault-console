@@ -73,6 +73,7 @@ export interface KvV2SecretMetadata {
   readonly customMetadata: Readonly<Record<string, string>>;
   readonly destroyed: boolean;
   readonly deletionTime?: string;
+  readonly serverOffsetMs?: number;
 }
 
 export interface KvV2VersionMetadata {
@@ -80,6 +81,7 @@ export interface KvV2VersionMetadata {
   readonly createdTime: string;
   readonly destroyed: boolean;
   readonly deletionTime?: string;
+  readonly serverOffsetMs?: number;
 }
 
 export interface KvV2SecretHistory {

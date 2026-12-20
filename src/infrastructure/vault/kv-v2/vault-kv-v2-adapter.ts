@@ -43,6 +43,18 @@ function assertVersions(versions: readonly number[]): void {
   }
 }
 
+function responseClock() {
+  let offset = 0;
+  return {
+    onServerDate: (date: string | null) => {
+      const delta = Date.parse(date ?? '') - Date.now();
+      // HTTP Date has second precision. Ignore sub-second skew and missing dates.
+      if (Math.abs(delta) > 1000) offset = delta;
+    },
+    fields: () => offset ? { serverOffsetMs: offset } : {},
+  };
+}
+
 function parseVersionMetadata(version: number, value: unknown): KvV2VersionMetadata {
   if (!Number.isInteger(version) || version < 1) throw new VaultError('invalid-response');
   const metadata = asObject(value);
@@ -134,8 +146,10 @@ export class VaultKvV2Adapter implements KvV2Gateway {
     version?: number,
     signal?: AbortSignal,
   ): Promise<KvV2Secret> {
+    const clock = responseClock();
     const response = asObject(
       await this.client.request(session.serverUrl, kvPath(mount, 'data', path), {
+        onServerDate: clock.onServerDate,
         token: session.token,
         query: { version },
         signal,
@@ -149,6 +163,7 @@ export class VaultKvV2Adapter implements KvV2Gateway {
       path: encodeVaultPath(path),
       data: asObject(payload.data),
       metadata: {
+        ...clock.fields(),
         createdTime: asString(metadata.created_time),
         version: asNumber(metadata.version),
         customMetadata: optionalStringRecord(metadata.custom_metadata),
@@ -184,8 +199,10 @@ export class VaultKvV2Adapter implements KvV2Gateway {
     path: string,
     signal?: AbortSignal,
   ): Promise<KvV2SecretHistory> {
+    const clock = responseClock();
     const response = asObject(
       await this.client.request(session.serverUrl, kvPath(mount, 'metadata', path), {
+        onServerDate: clock.onServerDate,
         token: session.token,
         signal,
       }),
@@ -203,7 +220,7 @@ export class VaultKvV2Adapter implements KvV2Gateway {
       deleteVersionAfter: asString(data.delete_version_after),
       customMetadata: optionalStringRecord(data.custom_metadata),
       versions: Object.entries(versions)
-        .map(([version, metadata]) => parseVersionMetadata(Number(version), metadata))
+        .map(([version, metadata]) => ({ ...parseVersionMetadata(Number(version), metadata), ...clock.fields() }))
         .sort((left, right) => right.version - left.version),
     };
   }

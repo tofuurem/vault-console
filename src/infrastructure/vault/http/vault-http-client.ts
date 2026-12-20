@@ -23,6 +23,7 @@ export interface VaultRequestOptions {
    * explanation; other requests keep the fixed safe messages.
    */
   readonly includeReason?: boolean;
+  readonly onServerDate?: (date: string | null) => void;
 }
 
 const WRAP_TTL = /^[1-9][0-9]{0,6}[smh]?$/;
@@ -181,6 +182,21 @@ export function encodeVaultPath(value: string): string {
     .join('/');
 }
 
+async function parseResponse(response: Response, options: VaultRequestOptions, startedAt: number) {
+  options.onServerDate?.(response.headers.get('Date'));
+  if (response.status === 204) return null;
+
+  try {
+    return await response.json();
+  } catch (error) {
+    throw new VaultError('invalid-response', {
+      cause: error,
+      status: response.status,
+      diagnostic: diagnosticFor(options, startedAt, response),
+    });
+  }
+}
+
 export class VaultHttpClient {
   private readonly fetchRequest: VaultFetch;
 
@@ -244,17 +260,7 @@ export class VaultHttpClient {
           reasonFor(options, summary),
         );
       }
-      if (response.status === 204) return null;
-
-      try {
-        return await response.json();
-      } catch (error) {
-        throw new VaultError('invalid-response', {
-          cause: error,
-          status: response.status,
-          diagnostic: diagnosticFor(options, startedAt, response),
-        });
-      }
+      return await parseResponse(response, options, startedAt);
     } catch (error) {
       const normalized = normalizeVaultError(error);
       if (normalized.diagnostic) throw normalized;

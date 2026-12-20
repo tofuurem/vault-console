@@ -1,3 +1,4 @@
+import { readableVersion, versionState } from '@/domain/vault/kv-version-state';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import type { VaultQueryState, KvSecretDetails } from '@/application/vault/useKvExplorerData';
@@ -160,7 +161,8 @@ function InspectorValue({
 function versionTimeline(version: KvV2VersionMetadata): string {
   const created = formatDateTime(version.createdTime);
   if (version.deletionTime && !version.destroyed) {
-    return `Deleted ${formatDateTime(version.deletionTime)} · created ${created}`;
+    const label = versionState(version) === 'scheduled' ? 'Scheduled for deletion' : 'Deleted';
+    return `${label} ${formatDateTime(version.deletionTime)} · created ${created}`;
   }
   return `Created ${created}`;
 }
@@ -392,7 +394,7 @@ function InspectorDataTab({
   const { secret, history, dataError } = details;
   const [yaml, setYaml] = useState(false);
   const currentVersion = history?.versions.find((version) => version.version === history.currentVersion);
-  const currentVersionUnavailable = Boolean(currentVersion?.destroyed || currentVersion?.deletionTime);
+  const currentVersionUnavailable = Boolean(currentVersion && !readableVersion(currentVersion));
   if (!secret) {
     return (
       <div className="space-y-3 p-3">
@@ -542,20 +544,21 @@ function InspectorVersionsTab({
     <div className="space-y-1 p-3">
       {history.versions.map((version) => {
         const current = version.version === history.currentVersion;
+        const deleted = versionState(version) === 'deleted';
         return (
           <div key={version.version} className={`flex items-center gap-3 rounded-md border px-2.5 py-2 ${current ? 'border-primary-200 bg-primary-50/30' : 'border-background-200'} ${version.destroyed ? 'bg-background-100' : ''}`}>
             <VersionNumber version={version.version} destroyed={version.destroyed} />
             <div className="min-w-0 flex-1">
-              {current && !version.deletionTime && !version.destroyed && <Badge variant="success">Current</Badge>}
-              {version.deletionTime && <Badge variant="danger">Deleted</Badge>}
+              {current && !deleted && !version.destroyed && <Badge variant="success">Current</Badge>}
+              {deleted && <Badge variant="danger">Deleted</Badge>}
               {version.destroyed && <Badge variant="danger">Destroyed</Badge>}
-              {!current && !version.deletionTime && !version.destroyed && <Badge>Older</Badge>}
+              {!current && !deleted && !version.destroyed && <Badge>Older</Badge>}
               <p className="mt-0.5 truncate text-[10px] text-foreground-500">{versionTimeline(version)}</p>
             </div>
             {!version.destroyed && (
               <div className="flex shrink-0 items-center gap-1">
-                {!version.deletionTime && onCompare && <Tooltip content={`Compare version ${version.version} with another version`}><button type="button" aria-label={`Compare version ${version.version}`} onClick={onCompare} className="flex h-11 items-center gap-1 rounded-md px-3 text-[11px] font-medium text-primary-600 hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:h-7 sm:px-2"><i className="ri-scales-line text-xs" aria-hidden="true" /> Compare</button></Tooltip>}
-                <VersionActionsMenu version={version.version} current={current} deleted={Boolean(version.deletionTime)} permissions={permissions} onDeleteLatest={onDeleteLatest} onDeleteVersion={onDeleteVersion} onUndelete={onUndelete} onDestroyVersion={onDestroyVersion} />
+                {!deleted && onCompare && <Tooltip content={`Compare version ${version.version} with another version`}><button type="button" aria-label={`Compare version ${version.version}`} onClick={onCompare} className="flex h-11 items-center gap-1 rounded-md px-3 text-[11px] font-medium text-primary-600 hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:h-7 sm:px-2"><i className="ri-scales-line text-xs" aria-hidden="true" /> Compare</button></Tooltip>}
+                <VersionActionsMenu version={version.version} current={current} deleted={deleted} permissions={permissions} onDeleteLatest={onDeleteLatest} onDeleteVersion={onDeleteVersion} onUndelete={onUndelete} onDestroyVersion={onDestroyVersion} />
               </div>
             )}
           </div>

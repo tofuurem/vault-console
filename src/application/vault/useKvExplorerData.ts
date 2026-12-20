@@ -1,3 +1,5 @@
+import { useEffect, useReducer } from 'react';
+import { deletionDeadline, readableVersion } from '@/domain/vault/kv-version-state';
 import { useQuery } from '@tanstack/react-query';
 
 import { vaultQueryKeys } from '@/application/query/vault-query-keys';
@@ -163,7 +165,7 @@ function secretDetailsFromResources(
 
   const history = versionHistory.ok ? versionHistory.data : undefined;
   const current = history?.versions.find((version) => version.version === history.currentVersion);
-  const secret = data.ok && !current?.destroyed && !current?.deletionTime
+  const secret = data.ok && (!current || readableVersion(current)) && readableVersion(data.data.metadata)
     ? data.data
     : undefined;
 
@@ -205,6 +207,22 @@ async function loadSecretDetails(
   return secretDetailsFromResources(data, versionHistory, canWriteWithoutRead(gate));
 }
 
+function useDeletionDeadline(details: KvSecretDetails | undefined, refetch: () => unknown) {
+  const [tick, advance] = useReducer((v: number) => v + 1, 0);
+  const now = Date.now();
+  const times = (details?.history?.versions ?? []).map(deletionDeadline);
+  if (details?.secret) times.push(deletionDeadline(details.secret.metadata));
+  const next = times.reduce((min, time) => time > now ? Math.min(min, time) : min, Infinity);
+  useEffect(() => {
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(() => {
+      advance();
+      if (Date.now() >= next) void refetch();
+    }, Math.min(Math.max(0, next - Date.now()), 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [next, refetch, tick]);
+}
+
 export function useKvSecretDetails(
   session: VaultSession,
   mount: string,
@@ -221,9 +239,15 @@ export function useKvSecretDetails(
     queryFn: ({ signal }) => loadSecretDetails(gateway, session, mount, path, gate, signal),
   });
 
+  useDeletionDeadline(query.data, query.refetch);
   const idle = !mount || !path;
   const state = waitingForPermissions && !idle
     ? { status: 'loading' as const }
     : queryState(query, idle);
+  const data = state.data;
+  const latest = data?.history?.versions.find((v) => v.version === data.history?.currentVersion);
+  if (data?.secret && (!readableVersion(data.secret.metadata) || (latest && !readableVersion(latest)))) {
+    return [{ ...state, data: { ...data, secret: undefined } }, () => { void query.refetch(); }];
+  }
   return [state, () => { void query.refetch(); }];
 }

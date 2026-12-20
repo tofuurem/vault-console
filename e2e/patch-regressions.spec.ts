@@ -109,3 +109,11 @@ test('05 Offline delete must not run when another screen reconnects',async({page
   expect(Boolean(await late)).toBe(false);
   expect((await get(page,path)).status()).toBe(200);
 });
+
+test('06 A future deletion time must leave the current version readable',async({page})=>{
+  await post(page,'applications/metadata/qa-scheduled',{delete_version_after:'1h'});
+  await post(page,'applications/data/qa-scheduled',{data:{EXAMPLE:'sample'}});
+  expect((await get(page,'applications/data/qa-scheduled')).ok()).toBe(true);
+  await page.goto('/explorer/applications?secret=qa-scheduled');
+  await expect(page.getByText('EXAMPLE',{exact:true})).toBeVisible();
+});
