@@ -1,3 +1,4 @@
+import { DraftNavigationGuard } from '@/components/base/useDirtyWorkspaceGuard';
 import { useEffect, useState } from 'react';
 
 import { useNewSecretDraft, type SecretEditDraft } from './useSecretEditDraft';
@@ -95,6 +96,7 @@ export default function WriteOnlySecretDrawer({
 
   return (
     <Drawer open={open} onClose={requestClose} title="Write secret without read access" width="600px">
+      <DraftNavigationGuard dirty={open && draft.dirty} />
       <div className="space-y-4 p-4">
         <div className="rounded-md border border-warning-200 bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-800">
           <p className="font-semibold">Existing fields are unknown.</p>

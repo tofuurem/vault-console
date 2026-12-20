@@ -15,6 +15,7 @@ import type { PolicySource } from '@/domain/access-control/types';
 import CustomAccessTarget from '../components/create-user/CustomAccessTarget';
 import type { DirectKvAccessRule } from '../components/create-user/access';
 import { useState, type FormEvent } from 'react';
+import { DraftNavigationGuard } from '@/components/base/useDirtyWorkspaceGuard';
 import Button from '@/components/base/Button';
 import { Input } from '@/components/base/Input';
 import type { VaultSession } from '@/domain/vault/contracts';
@@ -44,6 +45,10 @@ const LABELS = {
 
 function words(value: unknown) {
   return String(value ?? '').split(/[\s,]+/).filter(Boolean);
+}
+
+function hasPendingDraft(changed: boolean, review: boolean, busy: boolean, directRules: number) {
+  return !(review && busy) && (changed || review || directRules > 0);
 }
 
 export default function ServiceAccountEditor({ session, mount, accessor, existing, onSaved, onCancel }: {
@@ -76,6 +81,7 @@ export default function ServiceAccountEditor({ session, mount, accessor, existin
   const [draft, setDraft] = useState<{name: string; settings: AppRoleSettings}>();
   const [directPolicy, setDirectPolicy] = useState<Awaited<ReturnType<typeof planAppRoleDirectPolicy>>>();
   const [policyWritten, setPolicyWritten] = useState(false);
+  const [changed, setChanged] = useState(false);
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -176,6 +182,7 @@ export default function ServiceAccountEditor({ session, mount, accessor, existin
 
   return (
     <section className="max-w-2xl space-y-4 rounded-lg border border-background-200 bg-background-50 p-4">
+      <DraftNavigationGuard dirty={hasPendingDraft(changed, review, busy, directRules.length)} />
       <h2 className="text-sm font-semibold">{existing ? 'Edit service account' : 'Create service account'}</h2>
       {review && draft ? (
         <div className="space-y-3">
@@ -186,7 +193,7 @@ export default function ServiceAccountEditor({ session, mount, accessor, existin
           </div>
         </div>
       ) : (
-        <form id="service-account-settings" className="space-y-3" onSubmit={(event) => void prepare(event)}>
+        <form id="service-account-settings" onChangeCapture={() => setChanged(true)} className="space-y-3" onSubmit={(event) => void prepare(event)}>
           <Input label="Role name" name="name" required disabled={Boolean(existing)} defaultValue={existing?.name ?? draft?.name} monospace />
           <Input label="Token policies" name="policies" defaultValue={initial.token_policies.join(', ')} hint="Enter existing ACL policy names separated by commas." monospace />
           <div className="grid gap-3 sm:grid-cols-2">

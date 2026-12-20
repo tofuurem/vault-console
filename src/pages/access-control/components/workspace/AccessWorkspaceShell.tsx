@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { useDirtyWorkspaceGuard } from './useDirtyWorkspaceGuard';
+import { useDirtyWorkspaceGuard } from '@/components/base/useDirtyWorkspaceGuard';
 
 export interface WorkspaceStep {
   readonly id: string;

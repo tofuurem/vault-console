@@ -1,3 +1,4 @@
+import { DraftNavigationGuard } from '@/components/base/useDirtyWorkspaceGuard';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import Button from '@/components/base/Button';
@@ -137,6 +138,7 @@ export default function SecretWorkspace({
   return (
     <div className="fixed inset-0 z-workspace bg-background-50">
       {confirmDialog}
+      <DraftNavigationGuard dirty={mode === 'edit' && dirty} />
       <div
         ref={dialogRef}
         role="dialog"

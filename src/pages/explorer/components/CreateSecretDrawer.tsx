@@ -1,3 +1,4 @@
+import { DraftNavigationGuard } from '@/components/base/useDirtyWorkspaceGuard';
 import { useState } from 'react';
 
 import { useNewSecretDraft } from './useSecretEditDraft';
@@ -76,6 +77,7 @@ export default function CreateSecretDrawer({ open, onClose, mount, currentPath, 
 
   return (
     <Drawer open={open} onClose={close} title="Create secret" width="560px">
+      <DraftNavigationGuard dirty={open && !saving && (draft.dirty || Boolean(name))} />
       <div className="space-y-4 p-4">
         {(errors.length > 0 || saveError) && (
           <div role="alert" className="rounded-md border border-danger-200 bg-danger-50 px-3 py-2 text-xs text-danger-700">

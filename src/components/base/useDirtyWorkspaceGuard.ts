@@ -1,10 +1,12 @@
 import {
+  createElement,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   type ReactNode,
 } from 'react';
-import { useBlocker, type BlockerFunction } from 'react-router-dom';
+import { UNSAFE_DataRouterContext, useBlocker, type BlockerFunction } from 'react-router-dom';
 
 import { useConfirmDialog, type ConfirmOptions } from '@/components/base/useConfirmDialog';
 
@@ -17,7 +19,7 @@ export interface DirtyWorkspaceGuard {
 
 const DISCARD_PROMPT: ConfirmOptions = {
   title: 'Discard unsaved changes?',
-  message: 'Your access changes have not been applied to Vault and will be lost.',
+  message: 'Leaving this screen will discard your unsaved changes.',
   confirmLabel: 'Discard changes',
   cancelLabel: 'Keep editing',
 };
@@ -52,10 +54,13 @@ export function useDirtyWorkspaceGuard(dirty: boolean): DirtyWorkspaceGuard {
 
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
+    let current = true;
     void confirm(DISCARD_PROMPT).then((discard) => {
+      if (!current) return;
       if (discard) blocker.proceed();
       else blocker.reset();
     });
+    return () => { current = false; };
   }, [blocker, confirm]);
 
   const guard = useCallback((action: () => void) => {
@@ -73,4 +78,14 @@ export function useDirtyWorkspaceGuard(dirty: boolean): DirtyWorkspaceGuard {
     bypassNextNavigation.current = true;
   }, []);
   return { guard, allowNextNavigation, dialog };
+}
+
+// Standalone editors can also be rendered outside the application's data router.
+export function DraftNavigationGuard({ dirty }: { readonly dirty: boolean }) {
+  const router = useContext(UNSAFE_DataRouterContext);
+  return dirty && router ? createElement(ActiveDraftGuard) : null;
+}
+
+function ActiveDraftGuard() {
+  return useDirtyWorkspaceGuard(true).dialog;
 }

@@ -15,6 +15,7 @@ export function useExplorerOverlayController(
   const [compareOpen, setCompareOpen] = useState(false);
 
   useEffect(() => {
+    setWorkspaceMode(null);
     setWriteOnlyOpen(false);
     setMetadataOpen(false);
   }, [activeMount, selectedPath]);

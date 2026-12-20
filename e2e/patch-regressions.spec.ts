@@ -58,6 +58,8 @@ test('02 A reviewed create must not silently move to a different folder',async({
   await button(page,'Review & create').click();
   await expect(page.getByText('applications/platform/target',{exact:true})).toBeVisible();
   await page.goBack();
+  await button(page, 'Keep editing').click();
+  await expect(page.getByText('applications/platform/target', { exact: true })).toBeVisible();
   await expect(page.getByText('applications/target',{exact:true})).toBeHidden();
 });
 
@@ -182,4 +184,33 @@ test('11 Undo targets the deleted version when a writer advances latest after DE
   expect(history.current_version).toBe(2);
   expect(history.versions['1'].deletion_time).toBe('');
   expect(history.versions['2'].deletion_time).toBe('');
+});
+
+test('12 Back and section changes respect KV and AppRole drafts', async ({ page }) => {
+  await page.goto('/explorer/applications');
+  await button(page, 'Open folder platform/').click();
+  await button(page, 'Inspect secret platform/api').click();
+  await button(page, 'Edit secret').click();
+  const field = page.getByLabel('Value for URL', { exact: true });
+  await field.fill('draft');
+  await page.goBack();
+  await button(page, 'Keep editing').click();
+  await expect(field).toHaveValue('draft');
+  await page.goBack();
+  await button(page, 'Discard changes').click();
+  await expect(field).toBeHidden();
+
+  await post(page, 'sys/auth/qa-draft', { type: 'approle' });
+  await page.goto('/access-control/service-accounts?mount=qa-draft');
+  await button(page, 'Create service account').click();
+  await page.getByLabel('Role name', { exact: true }).fill('qa-draft-role');
+  await button(page, 'Review').click();
+  await expect(button(page, 'Apply')).toBeVisible();
+  await button(page, 'Groups').click();
+  await button(page, 'Keep editing').click();
+  await button(page, 'Back').click();
+  await expect(page.getByLabel('Role name', { exact: true })).toHaveValue('qa-draft-role');
+  await button(page, 'Groups').click();
+  await button(page, 'Discard changes').click();
+  await expect(page).toHaveURL(/access-control\/groups/);
 });
