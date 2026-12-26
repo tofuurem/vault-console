@@ -1,5 +1,5 @@
 import { DraftNavigationGuard } from '@/components/base/useDirtyWorkspaceGuard';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useNewSecretDraft, type SecretEditDraft } from './useSecretEditDraft';
 import SecretFieldsEditor from './SecretFieldsEditor';
@@ -21,17 +21,23 @@ interface WriteOnlySecretDrawerProps {
   ) => Promise<void>;
 }
 
-export default function WriteOnlySecretDrawer({
+export default function WriteOnlySecretDrawer(props: WriteOnlySecretDrawerProps) {
+  if (!props.open || !props.path) return null;
+  return <WriteOnlyForm key={JSON.stringify([props.mount, props.path])} {...props} path={props.path} />;
+}
+
+function WriteOnlyForm({
   open,
   mount,
   path,
-  currentVersion,
+  currentVersion: latestVersion,
   onClose,
   onSave,
-}: WriteOnlySecretDrawerProps) {
+}: WriteOnlySecretDrawerProps & { readonly path: string }) {
+  const [currentVersion] = useState(latestVersion);
+  const versionChanged = latestVersion !== currentVersion;
   const [step, setStep] = useState<'edit' | 'review'>('edit');
   const draft = useNewSecretDraft(open && step === 'edit');
-  const resetDraft = draft.reset;
   const [unknownStrategy, setUnknownStrategy] = useState<'create-only' | 'unconditional'>('create-only');
   const [replacementAcknowledged, setReplacementAcknowledged] = useState(false);
   const [errors, setErrors] = useState<readonly string[]>([]);
@@ -42,19 +48,6 @@ export default function WriteOnlySecretDrawer({
   const strategy: KvV2WriteStrategy = currentVersion === undefined
     ? { type: unknownStrategy }
     : { type: 'check-and-set', version: currentVersion };
-
-  useEffect(() => {
-    if (!open) return;
-    setStep('edit');
-    resetDraft({});
-    setUnknownStrategy('create-only');
-    setReplacementAcknowledged(false);
-    setErrors([]);
-    setSaveError('');
-    setSaving(false);
-    setFocusErrorSignal(0);
-    setReviewData(undefined);
-  }, [currentVersion, mount, open, path, resetDraft]);
 
   const requestClose = () => {
     if (!saving) onClose();
@@ -72,7 +65,7 @@ export default function WriteOnlySecretDrawer({
     setStep('review');
   };
   const save = async () => {
-    if (!reviewData) return;
+    if (!reviewData || versionChanged) return;
     setSaving(true);
     setSaveError('');
     try {
@@ -92,8 +85,6 @@ export default function WriteOnlySecretDrawer({
     }
   };
 
-  if (!path) return null;
-
   return (
     <Drawer open={open} onClose={requestClose} title="Write secret without read access" width="600px">
       <DraftNavigationGuard dirty={open && draft.dirty} />
@@ -103,6 +94,11 @@ export default function WriteOnlySecretDrawer({
           <p>This write replaces the complete secret document. Fields you do not provide cannot be preserved.</p>
         </div>
 
+        {versionChanged && (
+          <p role="alert" className="text-xs text-danger-700">
+            The secret version changed. Copy your edits before closing and reopening the secret.
+          </p>
+        )}
         {(errors.length > 0 || saveError) && (
           <div role="alert" className="rounded-md border border-danger-200 bg-danger-50 px-3 py-2 text-xs text-danger-700">
             {errors.map((error) => <p key={error}>{error}</p>)}
@@ -133,6 +129,7 @@ export default function WriteOnlySecretDrawer({
             mount={mount}
             path={path}
             strategy={strategy}
+            versionChanged={versionChanged}
             keyCount={Object.keys(reviewData ?? {}).length}
             acknowledged={replacementAcknowledged}
             onAcknowledgedChange={setReplacementAcknowledged}
@@ -248,6 +245,7 @@ function WriteOnlyReviewStep({
   mount,
   path,
   strategy,
+  versionChanged,
   keyCount,
   acknowledged,
   onAcknowledgedChange,
@@ -259,6 +257,7 @@ function WriteOnlyReviewStep({
   readonly mount: string;
   readonly path: string;
   readonly strategy: KvV2WriteStrategy;
+  readonly versionChanged: boolean;
   readonly keyCount: number;
   readonly acknowledged: boolean;
   readonly onAcknowledgedChange: (value: boolean) => void;
@@ -287,7 +286,7 @@ function WriteOnlyReviewStep({
         <Button size="sm" onClick={onBack} disabled={saving}>Back</Button>
         <div className="flex gap-2">
           <Button size="sm" onClick={onCancel} disabled={saving}>Cancel</Button>
-          <Button size="sm" variant="primary" onClick={onSave} loading={saving} disabled={needsAcknowledgement && !acknowledged}>Write complete secret</Button>
+          <Button size="sm" variant="primary" onClick={onSave} loading={saving} disabled={versionChanged || (needsAcknowledgement && !acknowledged)}>Write complete secret</Button>
         </div>
       </div>
     </>

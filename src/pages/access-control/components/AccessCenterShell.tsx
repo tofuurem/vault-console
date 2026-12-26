@@ -20,7 +20,7 @@ export default function AccessCenterShell({
   children,
 }: AccessCenterShellProps) {
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-background-50">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-background-50">
       <header className="shrink-0 border-b border-background-200 bg-background-50">
         <div className="px-4 pt-3 sm:px-5">
           <h1 className="mt-0.5 text-[15px] font-semibold tracking-tight text-foreground-900">
@@ -59,7 +59,7 @@ export default function AccessCenterShell({
           })}
         </nav>
       </header>
-      <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
+      <div className="flex min-h-[min(14rem,55dvh)] min-w-0 flex-1">{children}</div>
     </section>
   );
 }

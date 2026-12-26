@@ -57,7 +57,7 @@ export default function GroupsList({
   }, [groups, onFocusRestored, restoreFocusGroupId]);
 
   return (
-    <section aria-labelledby="groups-heading" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-labelledby="groups-heading" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
       <header className="shrink-0 border-b border-background-200 px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -79,7 +79,7 @@ export default function GroupsList({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-[min(12rem,45dvh)] min-w-0 flex-1 overflow-auto">
         {groups.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center px-4 text-center">
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-background-200 text-foreground-400">

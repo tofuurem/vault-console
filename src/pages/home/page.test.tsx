@@ -73,6 +73,14 @@ function card(name: string) {
 }
 
 describe('HomePage', () => {
+  it.each(['2.2.3', '2.2.2', '2.1.2'])('shows compatibility for Vault %s', (version) => {
+    renderHome({
+      vault: vaultSessionContextValue({ health: { initialized: true, sealed: false, standby: false, version } }),
+    });
+    expect(within(card('Vault status')).getByText('Tested Vault version')).toBeVisible();
+  });
+
+
   it('summarizes Vault status and the current session', () => {
     renderHome({
       vault: vaultSessionContextValue({

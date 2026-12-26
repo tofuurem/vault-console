@@ -20,7 +20,13 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 30_000,
   },
-  projects: [
+  projects: process.env.E2E_WEBKIT_SMOKE === '1' ? [
+    {
+      name: 'webkit',
+      use: { browserName: 'webkit', viewport: { width: 1440, height: 900 } },
+      grep: /Reopen the same secret|Policy read errors|signs in with userpass|07 Multiline field|Back and section changes/,
+    },
+  ] : [
     { name: 'chromium', use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } } },
   ],
 });

@@ -53,6 +53,23 @@ async function replaceEditorContent(
 }
 
 describe('SecretWorkspace', () => {
+  it('retains the draft but blocks saving against a refreshed version', async () => {
+    const user = userEvent.setup();
+    const props: ComponentProps<typeof SecretWorkspace> = {
+      open: true, initialMode: 'edit', canEdit: true, onClose: vi.fn(), onSave: vi.fn(),
+      secret: { ...secret, data: { KEY: 'initial' } },
+    };
+    const view = render(<SecretWorkspace {...props} />);
+    const value = () => screen.getByLabelText('Value for KEY', { exact: true });
+    await user.clear(value());
+    await user.type(value(), 'local');
+    const updated = { ...secret, data: { KEY: 'remote' }, metadata: { ...secret.metadata, version: 12 } };
+    view.rerender(<SecretWorkspace {...props} secret={updated} />);
+    expect(value()).toHaveValue('local');
+    expect(screen.getByRole('alert')).toHaveTextContent('changed');
+    expect(screen.getByRole('button', { name: 'Save version 12' })).toBeDisabled();
+  });
+
   it('reads nested data as a masked tree or redacted JSON', async () => {
     const user = userEvent.setup();
     renderWorkspace();

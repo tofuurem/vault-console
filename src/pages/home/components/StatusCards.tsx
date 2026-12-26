@@ -53,7 +53,7 @@ export function VaultStatusCard({
   const [checking, setChecking] = useState(false);
   const [lastCheck, setLastCheck] = useState<Date>();
   const [failed, setFailed] = useState(false);
-  const checked = ['2.1.2', '2.2.2'].includes(health?.version ?? '');
+  const checked = ['2.1.2', '2.2.2', '2.2.3'].includes(health?.version ?? '');
   const refresh = async () => {
     setChecking(true);
     try {

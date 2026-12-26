@@ -7,7 +7,7 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 test_id="$$"
-vault_image="${VAULT_TEST_IMAGE:-hashicorp/vault:2.2.2}"
+vault_image="${VAULT_TEST_IMAGE:-hashicorp/vault:2.2.3@sha256:df86384e9c87a4b5fdabfd7440a2f00ca5689cbc78742278d53900dec781bf0f}"
 vault_container="vault-console-e2e-vault-${test_id}"
 docker_network="vault-console-e2e-${test_id}"
 console_image="vault-console:e2e-${test_id}"
@@ -66,6 +66,8 @@ vault_exec() {
 }
 
 vault_exec secrets enable -path=applications -description="Application secrets" -version=2 kv >/dev/null
+# Provision once per disposable server, including across Playwright worker restarts.
+vault_exec secrets enable -path=qa-console -version=2 kv >/dev/null
 vault_exec auth enable -path=userpass userpass >/dev/null
 vault_exec kv put applications/shared API_KEY=real-vault-e2e-value >/dev/null
 vault_exec kv put applications/platform/api URL=https://api.example.test >/dev/null
@@ -478,7 +480,7 @@ E2E_REVOCABLE_VAULT_TOKEN="${revocable_token}" \
 E2E_RESTORED_REVOCABLE_VAULT_TOKEN="${restored_revocable_token}" \
 E2E_WRITE_ONLY_VAULT_TOKEN="${write_only_token}" \
 E2E_SELF_SERVICE_VAULT_TOKEN="${self_service_token}" \
-npm run test:e2e:playwright
+npm run test:e2e:playwright -- "$@"
 
 api_log_marker="vault-console-api-log-marker-${test_id}"
 curl --silent --show-error --output /dev/null \

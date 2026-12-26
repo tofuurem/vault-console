@@ -3,13 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
-	"sync"
-	"time"
+	"strings"
 )
 
 // RequiredPath is the Vault path whose capabilities gate the audit log. Only
@@ -22,67 +20,47 @@ var (
 	errInvalidToken = errors.New("invalid token")
 )
 
-type cacheEntry struct {
-	allowed bool
-	expires time.Time
-}
-
-// Authorizer asks Vault whether a caller's token may read the audit log. It
-// caches decisions by token hash so the raw token never sits in memory maps.
+// Recheck sys/audit on every request, including pagination after a revocation.
 type Authorizer struct {
 	upstream string
 	client   *http.Client
-	ttl      time.Duration
-	now      func() time.Time
-
-	mu    sync.Mutex
-	cache map[[32]byte]cacheEntry
 }
 
-func NewAuthorizer(upstream string, client *http.Client, ttl time.Duration) *Authorizer {
-	return &Authorizer{upstream: upstream, client: client, ttl: ttl, now: time.Now, cache: map[[32]byte]cacheEntry{}}
+func NewAuthorizer(upstream string, client *http.Client) *Authorizer {
+	return &Authorizer{upstream: upstream, client: client}
 }
 
 func (a *Authorizer) Authorize(ctx context.Context, token string) error {
 	if token == "" {
 		return errMissingToken
 	}
-	key := sha256.Sum256([]byte(token))
-	if allowed, ok := a.cached(key); ok {
-		if allowed {
-			return nil
-		}
-		return errForbidden
-	}
 	allowed, err := a.ask(ctx, token)
 	if err != nil {
 		return err
 	}
-	a.store(key, allowed)
 	if !allowed {
 		return errForbidden
 	}
 	return nil
 }
 
-func (a *Authorizer) cached(key [32]byte) (bool, bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	entry, ok := a.cache[key]
-	if !ok || a.now().After(entry.expires) {
-		delete(a.cache, key)
-		return false, false
+// Vault can return individual strings or a multi-error list in one entry.
+func invalidToken(body []byte) bool {
+	var payload struct {
+		Errors []string `json:"errors"`
 	}
-	return entry.allowed, true
-}
-
-func (a *Authorizer) store(key [32]byte, allowed bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if len(a.cache) > 1024 {
-		a.cache = map[[32]byte]cacheEntry{}
+	if json.Unmarshal(body, &payload) != nil {
+		return false
 	}
-	a.cache[key] = cacheEntry{allowed: allowed, expires: a.now().Add(a.ttl)}
+	for _, message := range payload.Errors {
+		for line := range strings.SplitSeq(message, "\n") {
+			marker := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "*"))
+			if strings.EqualFold(marker, "invalid token") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (a *Authorizer) ask(ctx context.Context, token string) (bool, error) {
@@ -103,7 +81,7 @@ func (a *Authorizer) ask(ctx context.Context, token string) (bool, error) {
 		// Vault answers 403 both for bad tokens and for tokens that may not
 		// call capabilities-self; only the structured marker means sign in again.
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 64<<10))
-		if bytes.Contains(bytes.ToLower(body), []byte("invalid token")) {
+		if invalidToken(body) {
 			return false, errInvalidToken
 		}
 		return false, nil

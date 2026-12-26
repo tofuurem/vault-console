@@ -5,6 +5,7 @@ import SecretDataTree from '@/components/feature/SecretDataTree';
 import { formatTtlSeconds, type VaultApiResponse } from '@/domain/engines/engines';
 
 interface ApiResponsePanelProps {
+  readonly requestId: number;
   readonly title: string;
   readonly response: VaultApiResponse | null;
   readonly onDismiss: () => void;
@@ -14,7 +15,12 @@ interface ApiResponsePanelProps {
  * Shows a Vault response once, masked by default. The caller keeps it in
  * component state only and drops it on dismiss or navigation.
  */
-export default function ApiResponsePanel({ title, response, onDismiss }: ApiResponsePanelProps) {
+export default function ApiResponsePanel(props: ApiResponsePanelProps) {
+  // Remount both the global toggle and individual tree reveals, even for identical results.
+  return <ResponseContent key={props.requestId} {...props} />;
+}
+
+function ResponseContent({ title, response, onDismiss }: ApiResponsePanelProps) {
   const [revealAll, setRevealAll] = useState(false);
   const data = response?.data ?? null;
   return (

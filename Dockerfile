@@ -1,28 +1,35 @@
-FROM node:22-alpine@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2 AS build
+FROM --platform=$BUILDPLATFORM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS build
 
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
-COPY . .
+COPY index.html vite.config.ts postcss.config.ts tailwind.config.ts tsconfig*.json ./
+COPY public/ public/
+COPY src/ src/
+COPY scripts/check-build-output.mjs scripts/
 RUN npm run build
 
-FROM golang:1.24-alpine@sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191 AS audit-reader
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS audit-reader
 
 WORKDIR /src
 COPY services/audit-reader/ ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/vault-console-audit .
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/vault-console-audit .
 
-FROM nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+FROM nginx:1.30.9-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+
+# The upstream runtime predates the patched Alpine packages. Keep the
+# minimums until a newer pinned base includes them on both architectures.
+RUN apk add --no-cache --upgrade \
+    'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' 'zlib>=1.4-r0'
 
 COPY deploy/nginx.conf /etc/vault-console/nginx.conf
 COPY deploy/nginx.runtime.conf.template /etc/vault-console/server.conf.template
 COPY deploy/security-headers.conf /etc/nginx/security-headers.conf
 COPY deploy/runtime-config.js.template /etc/vault-console/runtime-config.js.template
-COPY deploy/vault-console-entrypoint.sh /usr/local/bin/vault-console-entrypoint
+COPY --chmod=0555 deploy/vault-console-entrypoint.sh /usr/local/bin/vault-console-entrypoint
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY --from=audit-reader /out/vault-console-audit /usr/local/bin/vault-console-audit
-
-RUN chmod 0555 /usr/local/bin/vault-console-entrypoint
 
 USER nginx
 

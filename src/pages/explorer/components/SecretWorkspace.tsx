@@ -27,30 +27,45 @@ interface SecretWorkspaceProps {
   readonly onSave: (data: Readonly<Record<string, unknown>>) => Promise<void>;
 }
 
-export default function SecretWorkspace({
-  open,
+export default function SecretWorkspace(props: SecretWorkspaceProps) {
+  const { secret, open } = props;
+  if (!open || !secret) return null;
+  return <OpenSecretWorkspace key={JSON.stringify([secret.mount, secret.path])} {...props} secret={secret} />;
+}
+
+function editBlockReason(base: KvV2Secret, latest: KvV2Secret, canEdit: boolean) {
+  if (!canEdit) return 'Edit permission is no longer available.';
+  if (base.metadata.version !== latest.metadata.version || base.metadata.createdTime !== latest.metadata.createdTime) {
+    return 'The secret changed in Vault. Copy your edits before cancelling and reopening the latest version.';
+  }
+  return '';
+}
+
+function OpenSecretWorkspace({
   initialMode,
-  secret,
+  secret: latest,
   canEdit,
   onClose,
   onSave,
-}: SecretWorkspaceProps) {
+}: SecretWorkspaceProps & { readonly secret: KvV2Secret }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const [mode, setMode] = useState<SecretWorkspaceMode>('view');
+  // Refetches may update the viewer, but never rebase an edit onto another version.
+  const [base, setBase] = useState(initialMode === 'edit' && canEdit ? latest : undefined);
+  const secret = base ?? latest;
+  const mode = base ? 'edit' : 'view';
+  const blocked = editBlockReason(secret, latest, canEdit);
   const [activeTab, setActiveTab] = useState('tree');
   const [revealAll, setRevealAll] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
   const [focusErrorSignal, setFocusErrorSignal] = useState(0);
-  const draft = useSecretEditDraft(secret?.data, open && mode === 'edit');
+  const draft = useSecretEditDraft(secret.data, mode === 'edit');
   const [confirm, confirmDialog] = useConfirmDialog();
   const resetDraft = draft.reset;
 
   useEffect(() => {
-    if (!open || !secret) return;
-    setMode(initialMode === 'edit' && canEdit ? 'edit' : 'view');
     setActiveTab('tree');
     setRevealAll(false);
     resetDraft(secret.data);
@@ -58,14 +73,7 @@ export default function SecretWorkspace({
     setSaveError('');
     setCopyStatus('');
     setFocusErrorSignal(0);
-  }, [canEdit, initialMode, open, resetDraft, secret]);
-
-  useEffect(() => {
-    if (!open) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = previousOverflow; };
-  }, [open]);
+  }, [resetDraft, secret]);
 
   const { dirty } = draft;
 
@@ -85,20 +93,18 @@ export default function SecretWorkspace({
       if (discard) onClose();
     });
   };
-  useDialogFocus(open && Boolean(secret), dialogRef, requestClose);
-
-  if (!open || !secret) return null;
+  useDialogFocus(true, dialogRef, requestClose);
 
   const enterEdit = () => {
     draft.reset(secret.data);
     setSaveError('');
-    setMode('edit');
+    setBase(latest);
   };
   const cancelEdit = async () => {
     if (!(await confirmDiscard())) return;
     draft.reset(secret.data);
     setSaveError('');
-    setMode('view');
+    setBase(undefined);
   };
   const copyJson = async () => {
     try {
@@ -110,7 +116,7 @@ export default function SecretWorkspace({
     }
   };
   const save = async () => {
-    if (!dirty) return;
+    if (!dirty || blocked) return;
     const checked = draft.check();
     if (!checked.ok) {
       if (checked.reason === 'json') setFocusErrorSignal((current) => current + 1);
@@ -173,7 +179,7 @@ export default function SecretWorkspace({
               ) : (
                 <>
                   <Button size="sm" onClick={() => void cancelEdit()} disabled={saving}>Cancel edit</Button>
-                  <Button size="sm" variant="primary" onClick={() => void save()} loading={saving} disabled={!dirty}>Save version {secret.metadata.version + 1}</Button>
+                  <Button size="sm" variant="primary" onClick={() => void save()} loading={saving} disabled={!dirty || Boolean(blocked)}>Save version {secret.metadata.version + 1}</Button>
                 </>
               )}
             </div>
@@ -206,7 +212,7 @@ export default function SecretWorkspace({
             draft={draft}
             currentVersion={secret.metadata.version}
             saving={saving}
-            saveError={saveError}
+            saveError={blocked || saveError}
             focusErrorSignal={focusErrorSignal}
           />
         )}

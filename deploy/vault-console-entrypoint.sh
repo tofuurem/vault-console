@@ -59,13 +59,13 @@ VAULT_CONSOLE_AUDIT_UPSTREAM="${VAULT_CONSOLE_AUDIT_UPSTREAM%/}"
 VAULT_UI_AUDIT_AVAILABLE=false
 if [ -n "${VAULT_CONSOLE_AUDIT_UPSTREAM}" ]; then
   case "${VAULT_CONSOLE_AUDIT_UPSTREAM}" in
-    http://*) ;;
-    *) fail "VAULT_CONSOLE_AUDIT_UPSTREAM must be an http:// origin on the private Docker network" ;;
+    http://*|https://*) ;;
+    *) fail "VAULT_CONSOLE_AUDIT_UPSTREAM must be an HTTP or HTTPS origin" ;;
   esac
   case "${VAULT_CONSOLE_AUDIT_UPSTREAM}" in
     *[!A-Za-z0-9._:/-]*) fail "VAULT_CONSOLE_AUDIT_UPSTREAM contains unsupported characters" ;;
   esac
-  audit_authority="${VAULT_CONSOLE_AUDIT_UPSTREAM#http://}"
+  audit_authority="${VAULT_CONSOLE_AUDIT_UPSTREAM#*://}"
   case "${audit_authority}" in
     ""|*/*) fail "VAULT_CONSOLE_AUDIT_UPSTREAM must not contain a path" ;;
   esac
@@ -105,6 +105,11 @@ location /audit-api/ {
     proxy_pass ${VAULT_CONSOLE_AUDIT_UPSTREAM};
     proxy_http_version 1.1;
     proxy_set_header Host \$proxy_host;
+    proxy_ssl_server_name on;
+    proxy_ssl_name \$proxy_host;
+    proxy_ssl_verify on;
+    proxy_ssl_verify_depth 5;
+    proxy_ssl_trusted_certificate /tmp/vault-console/ca-certificates.crt;
     proxy_buffering off;
     proxy_connect_timeout 5s;
     proxy_read_timeout 60s;

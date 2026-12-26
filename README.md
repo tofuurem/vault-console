@@ -44,7 +44,7 @@ Self-hosted веб-интерфейс для HashiCorp Vault Community: рабо
 - **Least privilege:** интерфейс показывает только доступные текущему Vault
   token разделы и действия; окончательное решение всегда принимает Vault.
 - **Защищённый runtime:** обязательные strict/complexity/coverage/audit gates и
-  non-root read-only production-контейнер с матрицей Vault 2.2.2 и 2.1.2.
+  non-root read-only production-контейнер с матрицей Vault 2.2.3, 2.2.2 и 2.1.2.
 
 ## Поддерживаемый scope
 
@@ -75,8 +75,10 @@ bundle.
 
 ## Опубликованный образ
 
-Для локальной сборки `0.11.1` используйте `docker build -t vault-console:0.11.1 .`.
-[Порядок обновления и изменения в 0.11.1](USAGE.md#обновление-с-0110-до-0111).
+Для локальной сборки кандидата `0.11.2` используйте `docker build -t vault-console:0.11.2 .`.
+[Порядок обновления и отката](USAGE.md#обновление-с-0111-до-0112).
+Консоль и дополнительный reader собираются из одних исходников. Обновление
+сервера Vault и применение новых политик доступа выполняются отдельно.
 
 Образ версии `0.11.1` опубликован для `linux/amd64` и `linux/arm64`.
 Для воспроизводимого развёртывания зафиксируйте образ по digest.
@@ -95,7 +97,10 @@ zot.rabbit666.dev/vault-console:0.11.1@sha256:0896369e47c066979129fd2b87690950ca
 - [Admin policy example](deploy/vault-console-admin-policy.hcl.example) —
   полный шаблон прав оператора, который необходимо сузить под окружение.
 - [Daily KV policy example](deploy/vault-console-kv-daily-policy.hcl.example) —
-  точные KV v2 paths для ежедневного чтения, записи и lifecycle-операций.
+  чтение, запись, обратимое удаление и восстановление в заданном префиксе.
+- Отдельные шаблоны для [чтения](deploy/vault-console-kv-read-policy.hcl.example),
+  [необратимого удаления](deploy/vault-console-kv-purge-policy.hcl.example)
+  и [настройки хранения](deploy/vault-console-kv-config-policy.hcl.example).
 - [AppRole policy example](deploy/vault-console-approle-policy.hcl.example) —
   права на управление одной сервисной учёткой и выдачу Secret ID.
 - [Engines policy example](deploy/vault-console-engines-policy.hcl.example) —
@@ -110,4 +115,4 @@ unseal key или recovery key через Git, `.env`, Compose или proxy head
 
 Unseal key shares передаются напрямую в `sys/unseal` и нигде не сохраняются.
 Используйте HTTPS, доверенный образ и минимальные Vault policies. Проект
-проверяется с HashiCorp Vault Community `2.1.2` и `2.2.2`.
+проверяется с HashiCorp Vault Community `2.2.3`, `2.2.2` и `2.1.2`.

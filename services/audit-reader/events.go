@@ -83,18 +83,19 @@ func parseEvent(line []byte) (Event, bool) {
 	}, true
 }
 
-// readableError flattens Vault's multierror text ("2 errors occurred:\n\t* a\n\t* b")
-// into "a; b".
+// Plugin messages can include submitted values. Only fixed categories may
+// enter the response or the searchable event, never excerpts from the log.
 func readableError(raw string) string {
-	var parts []string
-	for _, line := range strings.Split(raw, "\n") {
-		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "*"))
-		if line == "" || strings.HasSuffix(line, "errors occurred:") || strings.HasSuffix(line, "error occurred:") {
-			continue
-		}
-		parts = append(parts, line)
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return ""
+	case "permission denied":
+		return "permission denied"
+	case "invalid token":
+		return "invalid token"
+	default:
+		return "request failed"
 	}
-	return strings.Join(parts, "; ")
 }
 
 // routinePaths are the read-only checks consoles and SDKs make on every page

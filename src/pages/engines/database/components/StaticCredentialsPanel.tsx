@@ -1,10 +1,7 @@
-import { useState } from 'react';
-
 import { useRotateStaticRole, useStaticCredentials } from '@/application/engines/database/useDatabaseEngine';
 import { useToast } from '@/application/notifications/ToastContext';
 import Button from '@/components/base/Button';
 import { useConfirmDialog } from '@/components/base/useConfirmDialog';
-import type { StaticCredentials } from '@/domain/engines/database/database';
 import { databaseErrorMessage } from '@/domain/engines/database/database-errors';
 import { formatTtlSeconds } from '@/domain/engines/engines';
 import { formatDateTime } from '@/shared/format/date-time';
@@ -26,14 +23,8 @@ export default function StaticCredentialsPanel({ mount, role, username }: Static
   const read = useStaticCredentials(mount);
   const rotate = useRotateStaticRole(mount);
   const [confirm, confirmDialog] = useConfirmDialog();
-  const [credentials, setCredentials] = useState<StaticCredentials>();
+  const credentials = read.data;
 
-  const show = () => read.mutate(role, {
-    onSuccess: (value) => {
-      setCredentials(value);
-      read.reset();
-    },
-  });
   const rotateNow = async () => {
     const confirmed = await confirm({
       title: 'Rotate password now',
@@ -43,7 +34,7 @@ export default function StaticCredentialsPanel({ mount, role, username }: Static
     if (!confirmed) return;
     rotate.mutate(role, {
       onSuccess: () => {
-        setCredentials(undefined);
+        read.reset();
         toast.success(`Rotated the password of ${username}.`);
       },
       onError: (error) => toast.error(databaseErrorMessage(error, `rotating ${mount}/rotate-role/${role}`), { title: 'Password was not rotated' }),
@@ -60,7 +51,7 @@ export default function StaticCredentialsPanel({ mount, role, username }: Static
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant="primary" onClick={show} loading={read.isPending}>
+          <Button size="sm" variant="primary" onClick={() => read.mutate(role)} loading={read.isPending}>
             <i className="ri-eye-line" aria-hidden="true" />
             {credentials ? 'Read again' : 'Get credentials'}
           </Button>
@@ -86,9 +77,10 @@ export default function StaticCredentialsPanel({ mount, role, username }: Static
             </dd>
           </dl>
           <ApiResponsePanel
+            requestId={read.requestId}
             title={`Credentials for ${role}`}
             response={{ data: { username: credentials.username, password: credentials.password }, warnings: [] }}
-            onDismiss={() => setCredentials(undefined)}
+            onDismiss={read.reset}
           />
         </>
       )}

@@ -1,3 +1,5 @@
+import { createContext } from 'react';
+
 import type { SecretEngine } from '@/domain/engines/engines';
 
 /**
@@ -12,3 +14,5 @@ export interface EnginePageProps {
   /** Navigate within this engine, e.g. `navigateTo('roles/web')`; '' opens the engine root. */
   readonly navigateTo: (subPath: string) => void;
 }
+
+export const EngineSettingsContext = createContext<(() => void) | undefined>(undefined);

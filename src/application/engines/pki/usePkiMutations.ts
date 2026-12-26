@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { useLocalMutation } from '@/application/engines/useLocalMutation';
 import { useVaultSession } from '@/application/vault/VaultSessionContext';
 import type {
   PkiCrlConfig,
@@ -16,13 +17,6 @@ import type {
 import { usePkiGateway } from './PkiGatewayContext';
 import { pkiQueryKeys } from './usePkiQueries';
 
-/**
- * Results that carry private keys are never kept: `gcTime: 0` drops the
- * mutation state as soon as the component that asked for it unmounts, and the
- * keys themselves are `PkiPrivateKey` values that redact in JSON and strings.
- */
-const SECRET_RESULT = { gcTime: 0 } as const;
-
 function useContextValues() {
   const gateway = usePkiGateway();
   const vault = useVaultSession();
@@ -33,8 +27,7 @@ function useContextValues() {
 
 export function useGenerateRoot(mount: string) {
   const { gateway, session, invalidate } = useContextValues();
-  return useMutation({
-    ...SECRET_RESULT,
+  return useLocalMutation({
     mutationFn: (input: PkiGenerateRootInput) => gateway.generateRoot(session(), mount, input),
     onSuccess: () => invalidate(pkiQueryKeys.root(mount)),
   });
@@ -42,8 +35,7 @@ export function useGenerateRoot(mount: string) {
 
 export function useGenerateIntermediate(mount: string) {
   const { gateway, session, invalidate } = useContextValues();
-  return useMutation({
-    ...SECRET_RESULT,
+  return useLocalMutation({
     mutationFn: (input: PkiGenerateIntermediateInput) => gateway.generateIntermediate(session(), mount, input),
     onSuccess: () => invalidate(pkiQueryKeys.keys(mount)),
   });
@@ -69,8 +61,7 @@ export function useSignIntermediate() {
 
 export function useImportIssuerBundle(mount: string) {
   const { gateway, session, invalidate } = useContextValues();
-  return useMutation({
-    ...SECRET_RESULT,
+  return useLocalMutation({
     mutationFn: (pemBundle: string) => gateway.importBundle(session(), mount, pemBundle),
     onSuccess: () => invalidate(pkiQueryKeys.root(mount)),
   });
@@ -125,8 +116,7 @@ export function useDeleteRole(mount: string) {
 
 export function useIssueCertificate(mount: string, role: string) {
   const { gateway, session, invalidate } = useContextValues();
-  return useMutation({
-    ...SECRET_RESULT,
+  return useLocalMutation({
     mutationFn: (input: PkiIssueInput) => gateway.issueCertificate(session(), mount, role, input),
     onSuccess: () => invalidate(pkiQueryKeys.certificates(mount)),
   });

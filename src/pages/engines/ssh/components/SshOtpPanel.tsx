@@ -100,6 +100,7 @@ function CreateOtpForm({ mount, role, roleNames, onRoleChange }: {
     event.preventDefault();
     setShowErrors(true);
     if (ipError) return;
+    setCredential(undefined);
     mutation.mutate({ role, request: { ip, username } }, {
       onSuccess: (value) => {
         setShowErrors(false);

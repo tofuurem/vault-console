@@ -17,7 +17,7 @@
 
 ## Требования
 
-- HashiCorp Vault с доступным HTTP API; матрица Community `2.1.2` и `2.2.2`;
+- HashiCorp Vault с доступным HTTP API; матрица Community `2.2.3`, `2.2.2` и `2.1.2`;
 - существующий KV v2 mount или права на его создание;
 - `userpass` auth method для управления пользователями;
 - включённый AppRole для управления сервисными учётками;
@@ -182,8 +182,21 @@ paths. `LIST` раскрывает имена путей, даже если чт
 `update` на `sys/mounts/<mount>/tune`, для отключения — `delete` на
 `sys/mounts/<mount>`.
 
-Готовый daily-KV шаблон находится в
-[`deploy/vault-console-kv-daily-policy.hcl.example`](deploy/vault-console-kv-daily-policy.hcl.example).
+Варианты прав для `applications/team` можно назначать раздельно.
+
+- [Read](deploy/vault-console-kv-read-policy.hcl.example) даёт чтение и навигацию.
+- [Daily](deploy/vault-console-kv-daily-policy.hcl.example) добавляет запись,
+  обратимое удаление и восстановление.
+- [Purge](deploy/vault-console-kv-purge-policy.hcl.example) добавляет необратимое
+  удаление версий и ключей.
+- [Config](deploy/vault-console-kv-config-policy.hcl.example) разрешает изменение
+  metadata ключа и общих параметров хранения. При необходимости разделите эти
+  два разрешения. Снижение лимита версий может привести к потере истории.
+
+Для удаления всего хранилища требуется отдельная административная политика.
+При обновлении сверяйте фактические ACL напрямую в Vault. Замена файлов
+примеров не изменяет действующие права.
+
 Основные действия требуют разных точных capabilities:
 
 | Действие | Vault API path | Capability |
@@ -345,8 +358,11 @@ Vault не отдаёт свои audit-логи через API, поэтому �
 
 Смотреть журнал могут только пользователи с `read` и `sudo` на `sys/audit` —
 это то же право, что нужно для управления audit devices. Сервис проверяет его
-через `sys/capabilities-self` с токеном пользователя и кэширует решение на 30
-секунд по хешу токена.
+через `sys/capabilities-self` при каждом запросе с токеном пользователя.
+Открытие журнала обычно требует двух проверок, каждая следующая страница
+добавляет ещё одну. При 403 консоль очищает журнал. При истечении сессии
+нужно войти заново. Для диагностики используйте категорию ошибки и request ID.
+Поиск не включает исходный текст ошибки Vault.
 
 Подготовка Vault (в compose Vault примонтируйте каталог, например
 `./vault/audit:/vault/audit`):
@@ -360,6 +376,8 @@ docker exec -it vault vault audit enable file file_path=/vault/audit/audit.log
 ```dotenv
 VAULT_AUDIT_DIR=/srv/vault/vault/audit
 VAULT_AUDIT_FILE=audit.log
+AUDIT_READER_MAX_SCAN_MB=256
+# VAULT_CACERT=/etc/vault-console/ca-certificates/private-ca.crt
 ```
 
 ```bash
@@ -368,12 +386,23 @@ docker compose -f compose.yml -f compose.audit.yml up -d
 
 `compose.audit.yml` запускает `vault-console-audit` от пользователя `100:1000`
 (владелец audit-файла в официальном образе Vault), read-only, без capabilities.
-Консоль проксирует `/audit-api/` в этот сервис; без него раздел Activity скрыт,
-а `/audit-api/` отвечает 404. Поиск идёт от новых записей к старым и за один
-запрос просматривает не больше 256 МБ файла (`AUDIT_READER_MAX_SCAN_MB`), поэтому
-настройте ротацию audit-файла (`logrotate` с `copytruncate` или сигнал `SIGHUP`
-Vault). Если Vault работает по HTTPS с private CA, передайте сервису
-`VAULT_CACERT` с путём к PEM-файлу.
+Reader слушает `127.0.0.1:8090` в сетевом пространстве консоли. Порт 8090
+публиковать не нужно. Обновляйте и пересоздавайте оба контейнера вместе.
+При запуске только основного Compose навигация Activity скрыта, а
+`/audit-api/` отвечает 404. Для выносного reader завершайте TLS рядом с ним
+и задайте Nginx `VAULT_CONSOLE_AUDIT_UPSTREAM=https://reader.example.com`
+в конфигурации контейнера. Сам reader обслуживает HTTP.
+
+Укажите в `VAULT_UPSTREAM` доверенный адрес активного узла либо балансировщика.
+Reader отклоняет перенаправления. Для частного CA положите публичный PEM
+в `deploy/ca-certificates/private-ca.crt` и укажите путь внутри контейнера
+в `VAULT_CACERT`. Каталог доступен только для чтения. Закрытые ключи в нём
+хранить нельзя. Проверьте выбор активного узла при переключении HA.
+
+Один поиск читает до 256 МиБ за 45 секунд. Лимит размера задаёт
+`AUDIT_READER_MAX_SCAN_MB`. При двух занятых поисках следующий получит 503.
+После ротации файла при устаревшем курсоре обновите страницу.
+Организуйте ротацию и защиту архива на стороне Vault.
 
 ## Основные сценарии
 
@@ -644,6 +673,32 @@ Overview, список Secrets engines в сайдбаре и открытие `
 Vault mutations (включённые или отключённые engines, выпущенные сертификаты и
 credentials, permanent delete, unseal) откат образа не отменяет.
 
+### Обновление с 0.11.1 до 0.11.2
+
+Консоль не требует миграции KV, смены политик или обновления самого Vault.
+Сохраните прежнюю конфигурацию и digest развёрнутого образа. Для проверки
+кандидата соберите локальный образ и задайте `VAULT_CONSOLE_IMAGE=vault-console:0.11.2`
+в конфигурации Compose.
+
+```bash
+docker build -t vault-console:0.11.2 .
+docker compose up -d --no-build --wait
+```
+
+Если Activity уже используется, замените последнюю команду на
+`docker compose -f compose.yml -f compose.audit.yml up -d --no-build --wait`.
+Уточните доступность активного узла и CA. Проверьте `/healthz`, вход,
+повторное открытие секрета, работу с черновиком, смену прав и журнал.
+При конфликте настроек движка скопируйте нужные правки перед Reload.
+Между проверкой настроек и отправкой tune остаётся окно для параллельной записи.
+
+При ошибке только в журнале остановите и удалите сервис `vault-console-audit`
+из этого проекта Compose и пересоздайте консоль с основным файлом.
+Для полного отката восстановите прежние файлы Compose, параметры и образ по
+digest, повторите smoke и проверку прав. Откат UI не отменяет операции в Vault.
+При подозрении на раскрытие данных сначала ограничьте доступ и проверьте
+журналы внешнего прокси и архивы.
+
 ### Обновление с 0.11.0 до 0.11.1
 
 Миграция данных, изменение формата конфигурации и обновление сервера Vault
@@ -713,7 +768,7 @@ npm ci
 VAULT_DEV_UPSTREAM=http://127.0.0.1:8200 npm run dev
 ```
 
-Требуются Node.js 22+ и npm. Dev-сервер проксирует `/v1/*` в
+Сборка и CI используют Node.js 26.15.0. Локальные проверки выполнены с npm 11.21.3. Dev-сервер проксирует `/v1/*` в
 `VAULT_DEV_UPSTREAM`, повторяя same-origin схему production Nginx, поэтому CORS
 на Vault не нужен. `VITE_VAULT_ADDR` по-прежнему позволяет обращаться к Vault
 напрямую, если на нём настроен CORS. Откройте `http://localhost:3000`; не
@@ -727,21 +782,24 @@ npm run test:coverage
 npm run build
 npm run audit:production
 npm run audit
+npm run type-check:tools
+npm run test:audit-reader
 npm run test:container
-VAULT_TEST_IMAGE=hashicorp/vault:2.2.2 npm run test:vault
-VAULT_TEST_IMAGE=hashicorp/vault:2.1.2 npm run test:vault
-VAULT_TEST_IMAGE=hashicorp/vault:2.2.2 npm run test:e2e
-VAULT_TEST_IMAGE=hashicorp/vault:2.1.2 npm run test:e2e
+npx playwright install chromium webkit
+for version in 2.2.3 2.2.2 2.1.2; do
+  export VAULT_TEST_IMAGE="hashicorp/vault:$version"
+  npm run test:vault && npm run test:activity && npm run test:e2e || break
+done
+unset VAULT_TEST_IMAGE
+E2E_WEBKIT_SMOKE=1 npm run test:e2e
 ```
 
-Интеграционные и браузерные проверки создают одноразовый Vault и требуют
-Docker. Для первого E2E-запуска может понадобиться
-`npx playwright install chromium`.
-
-GitHub Actions запускает тот же locked-install quality/coverage/build/audit
-набор, integration matrix и production-container Chromium E2E matrix. Vault
-2.2.2 обозначен основным окружением, а 2.1.2 — compatibility-контуром;
-Playwright traces и screenshots выгружаются только при падении.
+Для интеграционных и браузерных проверок нужен Docker. Все они используют
+одноразовый Vault. В CI образы закреплены по digest. Основная версия 2.2.3,
+для сравнения используется 2.2.2, для обратной совместимости 2.1.2.
+CI сохраняет диагностику Playwright при падении. Используйте только тестовые
+данные. Для проверки перехода и отката в локальном окружении можно задать
+`PREVIOUS_CONSOLE_IMAGE` с digest предыдущего образа для `npm run test:activity`.
 
 ## Диагностика
 

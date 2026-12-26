@@ -1,7 +1,7 @@
 {
   "name": "vault-console",
   "private": true,
-  "version": "0.11.1",
+  "version": "0.11.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,11 +12,13 @@
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "lint:complexity": "eslint src/pages/explorer --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "type-check": "tsc --noEmit --project tsconfig.app.json",
+    "type-check:tools": "tsc --noEmit --skipLibCheck --strict --target es2022 --module esnext --moduleResolution bundler --types node e2e/*.ts vite.config.ts vitest.config.ts playwright.config.ts",
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:audit-reader": "docker run --rm -v \"$PWD/services/audit-reader:/src:ro\" -w /src -e GOCACHE=/tmp/go-cache -e GOFLAGS=-mod=readonly golang:1.24-alpine@sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191 sh -c \"test -z \\\"$(gofmt -l .)\\\" && go vet ./... && go test -count=1 ./...\"",
+    "test:audit-reader": "docker run --rm -v \"$PWD/services/audit-reader:/src:ro\" -w /src -e GOCACHE=/tmp/go-cache -e GOFLAGS=-mod=readonly golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa sh -c 'test -z \"$(gofmt -l .)\" && go vet ./... && go test -count=1 ./...'",
     "test:vault": "./scripts/test-vault.sh",
+    "test:activity": "./scripts/test-activity.sh",
     "test:container": "./scripts/test-container.sh",
     "test:e2e": "./scripts/test-compose-e2e.sh",
     "test:e2e:playwright": "playwright test",
@@ -55,7 +57,7 @@
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^16.3.0",
     "jsdom": "^29.1.1",
-    "postcss": "8.5.26",
+    "postcss": "8.5.35",
     "tailwindcss": "^3.4.17",
     "typescript": "~5.8.3",
     "typescript-eslint": "^8.35.1",
@@ -63,6 +65,6 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "postcss-selector-parser": "^7.1.6"
+    "postcss-selector-parser": "^7.2.1"
   }
 }

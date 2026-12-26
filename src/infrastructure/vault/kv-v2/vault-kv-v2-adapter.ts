@@ -44,12 +44,17 @@ function assertVersions(versions: readonly number[]): void {
 }
 
 function responseClock() {
+  const startedAt = Date.now();
   let offset = 0;
   return {
     onServerDate: (date: string | null) => {
-      const delta = Date.parse(date ?? '') - Date.now();
-      // HTTP Date has second precision. Ignore sub-second skew and missing dates.
-      if (Math.abs(delta) > 1000) offset = delta;
+      const serverTime = Date.parse(date ?? '');
+      const receivedAt = Date.now();
+      // HTTP Date is truncated to seconds. A response may cross a second
+      // boundary in transit, even with perfectly synchronized clocks.
+      if (serverTime + 1000 <= startedAt || serverTime > receivedAt + 1000) {
+        offset = serverTime - receivedAt;
+      }
     },
     fields: () => offset ? { serverOffsetMs: offset } : {},
   };

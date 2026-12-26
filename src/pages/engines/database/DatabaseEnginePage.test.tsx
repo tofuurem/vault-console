@@ -309,6 +309,11 @@ describe('DatabaseEnginePage static roles', () => {
     const panel = await screen.findByRole('region', { name: 'Credentials for app' });
     expect(within(panel).queryByText('static-secret')).not.toBeInTheDocument();
     expect(screen.getByText('in 20m')).toBeVisible();
+    await user.click(within(panel).getByRole('button', { name: 'Reveal all' }));
+    expect(screen.getByText('static-secret')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Read again' }));
+    await screen.findByRole('button', { name: 'Reveal all' });
+    expect(screen.queryByText('static-secret')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Rotate now' }));
     await user.click(within(await screen.findByRole('dialog', { name: 'Rotate password now' })).getByRole('button', { name: 'Rotate now' }));

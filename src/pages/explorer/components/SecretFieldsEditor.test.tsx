@@ -28,10 +28,15 @@ describe('SecretFieldsEditor', () => {
     const value = screen.getByLabelText('Value for PASSWORD');
     expect(value).toHaveAttribute('type', 'password');
     await user.click(screen.getByRole('button', { name: 'Show value for PASSWORD' }));
-    expect(value).toHaveAttribute('type', 'text');
+    const editor = screen.getByRole('textbox', { name: 'Value for PASSWORD' });
+    expect(editor).toHaveValue('old');
+    await user.type(editor, '{Enter}second');
+    expect(editor).toHaveValue('old\nsecond');
 
     await user.click(screen.getByRole('button', { name: 'Generate password for PASSWORD' }));
-    const generated = (value as HTMLInputElement).value;
+    const masked = screen.getByLabelText<HTMLInputElement>('Value for PASSWORD');
+    expect(masked).toHaveAttribute('type', 'password');
+    const generated = masked.value;
     expect(generated).toHaveLength(32);
     expect(generated).not.toBe('old');
     expect(document.body.textContent).not.toContain(generated);

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -29,8 +30,24 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /audit-api/v1/status", s.authorized(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, s.reader.Status())
 	}))
-	mux.HandleFunc("GET /audit-api/v1/events", s.authorized(s.events))
+	// A scan can hold a large record while assembling chunks. Bound concurrent
+	// scans per instance, and leave the small status route available.
+	mux.HandleFunc("GET /audit-api/v1/events", s.authorized(limitScans(2, s.events)))
 	return mux
+}
+
+func limitScans(limit int, next http.HandlerFunc) http.HandlerFunc {
+	slots := make(chan struct{}, limit)
+	return func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+			next(w, r)
+		default:
+			w.Header().Set("Retry-After", "2")
+			writeError(w, http.StatusServiceUnavailable, "audit reader busy")
+		}
+	}
 }
 
 func (s *Server) authorized(next http.HandlerFunc) http.HandlerFunc {
@@ -45,7 +62,7 @@ func (s *Server) authorized(next http.HandlerFunc) http.HandlerFunc {
 		case errors.Is(err, errForbidden):
 			writeError(w, http.StatusForbidden, "your Vault policy does not allow reading the audit log")
 		default:
-			log.Printf("audit authorization unavailable: %v", err)
+			log.Print("audit authorization unavailable")
 			writeError(w, http.StatusBadGateway, "Vault could not be reached to check permissions")
 		}
 	}
@@ -57,7 +74,16 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	page, err := s.reader.Search(filter, limit)
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	page, err := s.reader.Search(ctx, filter, limit)
+	if errors.Is(err, context.Canceled) {
+		return
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		writeError(w, http.StatusGatewayTimeout, "audit log search timed out")
+		return
+	}
 	if errors.Is(err, errScanBudget) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
@@ -67,7 +93,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Printf("audit log read failed: %v", err)
+		log.Print("audit log read failed")
 		writeError(w, http.StatusServiceUnavailable, "the audit log file is not readable")
 		return
 	}

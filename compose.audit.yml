@@ -8,7 +8,7 @@
 services:
   vault-console:
     environment:
-      VAULT_CONSOLE_AUDIT_UPSTREAM: http://vault-console-audit:8090
+      VAULT_CONSOLE_AUDIT_UPSTREAM: http://127.0.0.1:8090
 
   vault-console-audit:
     image: ${VAULT_CONSOLE_IMAGE:-vault-console:local}
@@ -23,8 +23,15 @@ services:
       - no-new-privileges:true
     environment:
       VAULT_UPSTREAM: ${VAULT_UPSTREAM:?Set VAULT_UPSTREAM to the existing Vault URL on the Docker network}
+      AUDIT_READER_LISTEN: 127.0.0.1:8090
+      VAULT_CACERT: ${VAULT_CACERT:-}
+      AUDIT_READER_MAX_SCAN_MB: ${AUDIT_READER_MAX_SCAN_MB:-256}
       VAULT_AUDIT_LOG: /vault/audit/${VAULT_AUDIT_FILE:-audit.log}
     volumes:
+      - type: bind
+        source: ./deploy/ca-certificates
+        target: /etc/vault-console/ca-certificates
+        read_only: true
       - type: bind
         source: ${VAULT_AUDIT_DIR:?Set VAULT_AUDIT_DIR to the host directory that holds the Vault audit log}
         target: /vault/audit
@@ -34,5 +41,5 @@ services:
       interval: 15s
       timeout: 3s
       retries: 3
-    networks:
-      - vault-network
+    # Only the local Nginx proxy can reach the reader.
+    network_mode: service:vault-console

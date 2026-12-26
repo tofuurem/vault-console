@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import { AuditGatewayProvider } from '@/application/audit/AuditGatewayProvider';
 import { useAuditEvents } from '@/application/audit/useAuditEvents';
@@ -37,10 +37,10 @@ function Notice({ icon, title, children }: { readonly icon: string; readonly tit
   );
 }
 
-function ActivityContent() {
+function ActivityContent({ onDenied }: { readonly onDenied: () => void }) {
   const [filter, setFilter] = useState<AuditFilter>({});
   const applied = useDebouncedFilter(filter);
-  const { status, events } = useAuditEvents(applied);
+  const { status, events, denied } = useAuditEvents(applied, onDenied);
   const statusError = status.error ? normalizeVaultError(status.error) : undefined;
 
   if (statusError?.code === 'not-found') {
@@ -51,14 +51,8 @@ function ActivityContent() {
       </Notice>
     );
   }
-  if (statusError?.code === 'authorization') {
-    return (
-      <Notice icon="ri-shield-keyhole-line" title="You cannot view the activity log">
-        Reading it requires <span className="font-mono">read</span> and <span className="font-mono">sudo</span> on{' '}
-        <span className="font-mono">sys/audit</span>, the same permission that manages audit devices.
-      </Notice>
-    );
-  }
+  if (denied) return null;
+  if (statusError) return <ActivityError failure={statusError} retry={() => void status.refetch()} />;
   if (status.data && !status.data.available) {
     return (
       <Notice icon="ri-file-warning-line" title="No audit log file found">
@@ -111,17 +105,23 @@ function ActivityError({ failure, retry }: { readonly failure: unknown; readonly
 }
 
 export default function ActivityPage({ gateway }: { readonly gateway?: AuditGateway }) {
+  const [denied, setDenied] = useState(false);
+  const onDenied = useCallback(() => setDenied(true), []);
   return (
     <main id="main-content" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto bg-background-50">
       <header className="border-b border-background-200 px-4 py-3 sm:px-5">
         <h1 className="text-sm font-semibold text-foreground-900">Activity</h1>
         <p className="mt-0.5 text-xs text-foreground-500">
-          Every request Vault recorded in its audit log: console, CLI, and applications. Secret values are never shown.
+          Request metadata from Vault. Use the request ID to investigate failures.
         </p>
       </header>
       <div className="mx-auto max-w-[1400px] p-4 sm:p-5">
         <AuditGatewayProvider gateway={gateway}>
-          <ActivityContent />
+          {denied ? (
+            <Notice icon="ri-shield-keyhole-line" title="You cannot view the activity log">
+              Reading it requires read and sudo on <span className="font-mono">sys/audit</span>.
+            </Notice>
+          ) : <ActivityContent onDenied={onDenied} />}
         </AuditGatewayProvider>
       </div>
     </main>

@@ -55,7 +55,10 @@ export default function SecretFieldsEditor({ fields, onChange, disabled = false 
                   aria-label={`Generate password for ${label}`}
                   title="Generate a strong password"
                   disabled={disabled}
-                  onClick={() => update(field.id, { value: generateSecurePassword(32) })}
+                  onClick={() => {
+                    if (visible) toggleReveal(field.id);
+                    update(field.id, { value: generateSecurePassword(32) });
+                  }}
                   className={ICON_BUTTON}
                 >
                   <i className="ri-magic-line text-xs" aria-hidden="true" />
@@ -101,7 +104,6 @@ function SecretValueInput({ label, value, visible, disabled, onChange }: {
   label: string; value: string; visible: boolean; disabled?: boolean; onChange(value: string): void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [editingLines, setEditingLines] = useState(false);
   const multiline = /[\r\n]/.test(value);
   // Native password inputs collapse line breaks before React receives the change.
   useEffect(() => {
@@ -120,20 +122,21 @@ function SecretValueInput({ label, value, visible, disabled, onChange }: {
       field.removeEventListener('paste', paste);
       field.removeEventListener('beforeinput', beforeInput);
     };
-  }, [multiline, value, onChange, editingLines]);
+  }, [multiline, value, onChange, visible]);
 
   const common = {
     'aria-label': `Value for ${label}`, autoComplete: 'off', spellCheck: false, disabled,
     'data-1p-ignore': 'true', 'data-lpignore': 'true', 'data-bwignore': 'true',
   };
-  if (visible && (multiline || editingLines)) {
-    return <textarea {...common} onFocus={() => setEditingLines(true)} onBlur={() => setEditingLines(false)} className={`${INPUT} min-h-28 py-2 pr-20`} value={value}
+  if (visible) {
+    return <textarea {...common} rows={multiline ? 4 : 1} placeholder="value"
+      className={`${INPUT} ${multiline ? 'min-h-28' : ''} resize-y py-2 pr-20`} value={value}
       onChange={(event) => onChange(value.includes('\r\n')
         ? event.target.value.replace(/\n/g, '\r\n') : event.target.value)} />;
   }
   return (
     <>
-      <input {...common} ref={input} type={visible ? 'text' : 'password'}
+      <input {...common} ref={input} type="password"
         value={multiline ? '••••••••' : value} readOnly={multiline}
         onChange={(event) => onChange(event.target.value)} placeholder="value"
         className={`${INPUT} pr-20 sm:pr-14`} />

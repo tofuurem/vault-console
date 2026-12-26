@@ -52,18 +52,24 @@ until revealed and are not persisted.
 
 ## Activity log reader
 
-Reviewed: 2026-10-25
+Reviewed 2026-12-26
 
-The optional `vault-console-audit` service reads a Vault file audit device log
-read-only and returns metadata only: time, request id, operation, path, mount,
-display name, entity id, policies, remote address, outcome, and Vault's error
-string. It never decodes or returns request or response bodies, so even
-Vault's HMAC values do not leave the file. Every request must carry the
-operator's Vault token; the service asks `sys/capabilities-self` for `sys/audit`
-and serves only tokens with `sudo` and `read` (or `root`). Decisions are cached
-for 30 seconds by SHA-256 of the token; the raw token is not stored or logged.
-Responses are `no-store`, and Nginx does not access-log `/audit-api/`. Each search
-scans at most 256 MiB of the newest part of the file.
+The optional reader returns request metadata, including identity, paths,
+request ID and a fixed outcome category. It excludes request and response
+bodies and raw error messages. Treat metadata as sensitive. Every status
+and events request requires a fresh Vault `sys/capabilities-self` check for
+`read` and `sudo` on `sys/audit` or root. There is no positive decision cache.
+Opening the view normally costs two checks. Each page adds one. An access
+denial clears Activity results on the next request. Responses use `no-store`.
+
+The Compose reader binds to loopback in the console network namespace.
+Use a trusted active-node endpoint for Vault. Redirects fail closed, including
+during failover. Mount the upstream CA read-only and set `VAULT_CACERT`.
+A remote reader requires a TLS terminator and an HTTPS origin with a trusted
+certificate. The binary itself serves HTTP. Two searches can run concurrently
+per instance. Each scans at most 256 MiB by default with a 45-second deadline.
+A busy instance returns 503 with Retry-After. Monitor memory and tune the
+scan budget for unusually large records.
 
 ## Vault response and proxy metadata
 
@@ -83,20 +89,25 @@ body. Other HTTP 400 responses remain invalid requests.
 
 Vault path segments are validated before URL construction. Dot segments,
 controls, and ambiguous empty segments are rejected without echoing the path in
-the error. The default Nginx `/v1/*` proxy location has access logging disabled
-because mount names, logical secret paths, and usernames are sensitive
-metadata. Use a Vault audit device for the authoritative operation trail.
+the error. Nginx omits access logs for Vault and Activity APIs. Other access logs
+contain only status, byte count and duration. The server suppresses request
+error logs because they can include URIs. Startup errors remain on stderr.
+Monitor status codes and health separately. Check outer proxy logs, traces
+and retained backups for sensitive paths and restrict access to old copies.
 
 ## Secrets engines
 
-Reviewed: 2026-10-25
+Reviewed 2026-12-26
 
-Engine workspaces follow the same memory-only rule as KV values. Generated
-database credentials, decrypted plaintext, data keys, issued private keys,
-signed SSH certificates, and one-time passwords come from mutations that are
-never written to the query cache (`gcTime: 0`), and they are dropped when the
-operator clears them, navigates away, or changes the key, role, or path they
-belong to. URLs carry only mount, role, key, issuer, and serial names.
+Explicit generic API reads and writes and sensitive engine operations keep
+results local to the requesting view. Clear, session changes and navigation
+discard them and invalidate late responses. Each new generic response starts
+masked. Dropping a response cannot undo a write already sent to Vault.
+
+Before saving engine settings, the console compares path, kind, accessor and
+the original description and lease limits with fresh data. Conflicts preserve
+the draft. Reload discards it explicitly. The tune endpoint has no atomic CAS
+guard, so coordinate concurrent changes even when these checks pass.
 
 Reads in the generic engine browser are explicit actions because many engines
 mint credentials on read. Private keys returned by PKI and imported into SSH
@@ -175,7 +186,13 @@ refer to a removed mount and should be reviewed before reusing the path.
 
 ## Dependency audit policy
 
-Reviewed: 2026-08-29
+Reviewed 2026-12-26
+
+The 0.11.2 lockfile includes parse5 8.1.1 and postcss-selector-parser 7.2.1.
+CI checks Go dependencies with govulncheck and creates a runtime SPDX
+inventory for amd64 and arm64. High and critical image findings block CI.
+Base images are pinned by digest. Runtime Alpine package minimums allow
+newer signed patches. Record the actual inventory and image digest at release.
 
 Both the production and complete dependency trees are required to pass at the
 moderate audit level. Run `npm run audit:production` and `npm run audit`; CI runs

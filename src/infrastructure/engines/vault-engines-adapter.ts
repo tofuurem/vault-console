@@ -123,7 +123,7 @@ export class VaultEnginesAdapter implements SecretEnginesGateway {
       token: session.token,
       includeReason: true,
       body: {
-        description: input.description.trim(),
+        ...(input.description === undefined ? {} : { description: input.description.trim() }),
         ...(input.defaultLeaseTtl === undefined ? {} : { default_lease_ttl: input.defaultLeaseTtl.trim() || 'system' }),
         ...(input.maxLeaseTtl === undefined ? {} : { max_lease_ttl: input.maxLeaseTtl.trim() || 'system' }),
       },

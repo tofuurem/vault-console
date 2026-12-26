@@ -26,13 +26,10 @@ export default function Drawer({
   useEffect(() => {
     if (open) {
       setVisible(true);
-      document.body.style.overflow = 'hidden';
     } else {
       const t = setTimeout(() => setVisible(false), 200);
-      document.body.style.overflow = '';
       return () => clearTimeout(t);
     }
-    return () => { document.body.style.overflow = ''; };
   }, [open]);
 
   useDialogFocus(open && visible, dialogRef, onClose);
@@ -40,7 +37,7 @@ export default function Drawer({
   if (!visible) return null;
 
   return (
-    <div className="fixed inset-0 z-drawer">
+    <div inert={!open} className="fixed inset-0 z-drawer">
       <div aria-hidden="true" className={`absolute inset-0 bg-overlay/30 ${open ? 'modal-backdrop-enter' : ''}`} onClick={onClose} />
       <div
         ref={dialogRef}
