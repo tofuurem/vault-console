@@ -7,7 +7,7 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 test_id="$$"
-vault_image="${VAULT_TEST_IMAGE:-hashicorp/vault:2.2.2}"
+vault_image="${VAULT_TEST_IMAGE:-hashicorp/vault:2.2.3@sha256:df86384e9c87a4b5fdabfd7440a2f00ca5689cbc78742278d53900dec781bf0f}"
 vault_container="vault-console-e2e-vault-${test_id}"
 docker_network="vault-console-e2e-${test_id}"
 console_image="vault-console:e2e-${test_id}"
@@ -480,7 +480,7 @@ E2E_REVOCABLE_VAULT_TOKEN="${revocable_token}" \
 E2E_RESTORED_REVOCABLE_VAULT_TOKEN="${restored_revocable_token}" \
 E2E_WRITE_ONLY_VAULT_TOKEN="${write_only_token}" \
 E2E_SELF_SERVICE_VAULT_TOKEN="${self_service_token}" \
-npm run test:e2e:playwright
+npm run test:e2e:playwright -- "$@"
 
 api_log_marker="vault-console-api-log-marker-${test_id}"
 curl --silent --show-error --output /dev/null \

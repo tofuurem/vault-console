@@ -191,10 +191,29 @@ test.describe('Authenticated console', () => {
     await expect(page.getByText('EXAMPLE', { exact: true })).toBeVisible();
   });
 
-  test('07 Multiline field content survives a round trip', async ({ page }) => {
+  test('07 Multiline field content survives a round trip', async ({ page, browserName }) => {
     const dialog = await edit(page, 'qa-lines', { LINES: 'single' });
     const value = 'first\nsecond\nthird';
-    await dialog.getByLabel('Value for LINES', { exact: true }).fill(value);
+    const field = dialog.getByLabel('Value for LINES', { exact: true });
+    if (browserName === 'webkit') {
+      // WebKit normalizes insertText on password controls before beforeinput.
+      // Exercise the clipboard event instead of simulating a single-line fill.
+      await field.evaluate((input: HTMLInputElement, text: string) => {
+        input.select();
+        const clipboard = new DataTransfer();
+        clipboard.setData('text/plain', text);
+        const event = new Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: clipboard });
+        input.dispatchEvent(event);
+      }, value);
+    } else {
+      await field.fill(value);
+    }
+    await expect(field).toHaveValue('••••••••');
+    await dialog.getByRole('button', { name: 'Show value for LINES' }).click();
+    await expect(field).toHaveValue(value);
+    await field.fill('single');
+    await field.fill(value);
     await dialog.getByRole('button', { name: 'Save version 2' }).click();
     await expect(dialog).toBeHidden();
     expect((await (await get(page, 'qa-console/data/qa-lines')).json()).data.data.LINES).toBe(value);
