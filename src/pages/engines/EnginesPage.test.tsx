@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { engineQueryKeys } from '@/application/engines/useSecretEngines';
 import { fakeEnginesGateway, fakeVaultApi, renderWithEngines, testEngine } from '@/test/engines';
 import EnginesPage from './page';
 
@@ -24,6 +25,20 @@ describe('EnginesPage', () => {
   it('explains when no engine is mounted at the path', async () => {
     renderPage('/engines/missing');
     expect(await screen.findByRole('heading', { name: 'Engine not found' })).toBeVisible();
+  });
+
+  it('drops read responses when the same engine path gets a different accessor', async () => {
+    const user = userEvent.setup();
+    const engines = fakeEnginesGateway(ENGINES);
+    const { client } = renderPage('/engines/aws/roles', fakeVaultApi(), engines);
+    await user.click(await screen.findByRole('button', { name: 'Read' }));
+    expect(await screen.findByRole('region', { name: 'Read aws/roles' })).toBeVisible();
+    vi.mocked(engines.listEngines).mockResolvedValue([
+      testEngine('aws', 'aws', { accessor: 'replacement', description: 'New mount' }),
+    ]);
+    await client.invalidateQueries({ queryKey: engineQueryKeys.all() });
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Read aws/roles' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Read' })).toBeVisible();
   });
 
   it('browses an engine without a workspace with LIST and reads only on request', async () => {

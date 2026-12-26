@@ -66,6 +66,8 @@ vault_exec() {
 }
 
 vault_exec secrets enable -path=applications -description="Application secrets" -version=2 kv >/dev/null
+# Provision once per disposable server, including across Playwright worker restarts.
+vault_exec secrets enable -path=qa-console -version=2 kv >/dev/null
 vault_exec auth enable -path=userpass userpass >/dev/null
 vault_exec kv put applications/shared API_KEY=real-vault-e2e-value >/dev/null
 vault_exec kv put applications/platform/api URL=https://api.example.test >/dev/null

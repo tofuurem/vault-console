@@ -6,6 +6,20 @@ import { VaultError } from '@/domain/vault/errors';
 import WriteOnlySecretDrawer from './WriteOnlySecretDrawer';
 
 describe('WriteOnlySecretDrawer', () => {
+  it('does not silently rebase a reviewed write when metadata refreshes', async () => {
+    const user = userEvent.setup();
+    const props = { open: true, mount: 'applications', path: 'db', onClose: vi.fn(), onSave: vi.fn() };
+    const view = render(<WriteOnlySecretDrawer {...props} currentVersion={1} />);
+    await user.type(screen.getAllByLabelText('Secret key')[0], 'KEY');
+    await user.type(screen.getByLabelText('Value for KEY'), 'local');
+    await user.click(screen.getByRole('button', { name: 'Review write' }));
+    view.rerender(<WriteOnlySecretDrawer {...props} currentVersion={2} />);
+    expect(screen.getByRole('button', { name: 'Write complete secret' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('changed');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByLabelText('Value for KEY')).toHaveValue('local');
+  });
+
   it('rechecks raw JSON immediately before review', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(async () => undefined);

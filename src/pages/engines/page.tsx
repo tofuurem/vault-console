@@ -22,8 +22,8 @@ const ENGINE_PAGES: Partial<Record<EngineKind, EnginePage>> = {
 
 function EngineMessage({ title, message }: { readonly title: string; readonly message: string }) {
   return (
-    <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 items-center justify-center bg-background-50 p-6">
-      <div className="max-w-md text-center">
+    <main id="main-content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 justify-center overflow-y-auto bg-background-50 p-6">
+      <div className="my-auto max-w-md text-center">
         <i className="ri-instance-line text-2xl text-foreground-400" aria-hidden="true" />
         <h1 className="mt-2 text-sm font-semibold text-foreground-900">{title}</h1>
         <p className="mt-1 text-xs leading-5 text-foreground-600">{message}</p>
@@ -68,10 +68,12 @@ export default function EnginesPage() {
     subPath: route.subPath,
     navigateTo: (subPath) => navigate(engineRoute(engine.path, subPath)),
   };
-  if (!Page) return <GenericEngineBrowser key={engine.path} {...props} />;
+  // A remounted engine can reuse the URL but must not inherit local responses or forms.
+  const mountKey = JSON.stringify([engine.path, engine.accessor]);
+  if (!Page) return <GenericEngineBrowser key={mountKey} {...props} />;
   return (
     <Suspense fallback={loading}>
-      <Page key={engine.path} {...props} />
+      <Page key={mountKey} {...props} />
     </Suspense>
   );
 }

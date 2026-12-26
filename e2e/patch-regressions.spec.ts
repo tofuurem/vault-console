@@ -23,15 +23,6 @@ async function edit(page: Page, name: string, data: object) {
 }
 
 test.describe('Authenticated console', () => {
-  // Keep test keys and folders out of the existing partial-access search fixture.
-  test.beforeAll(async ({ request }) => {
-    const response = await request.post('/v1/sys/mounts/qa-console', {
-      headers,
-      data: { type: 'kv', options: { version: '2' } },
-    });
-    expect(response.ok()).toBe(true);
-  });
-
   test.beforeEach(async ({ page }) => {
     await page.goto('/login');
     await expect(page.getByText('Vault is ready')).toBeVisible();
@@ -39,6 +30,72 @@ test.describe('Authenticated console', () => {
     await page.getByLabel('Vault token').fill(token);
     await button(page, 'Sign in').click();
     await expect(page).toHaveURL(/\/home$/);
+  });
+
+  test('Reopen the same secret from its row and from the collapsed inspector', async ({ page }) => {
+    await page.goto('/explorer/applications/platform/');
+    const row = button(page, 'Inspect secret platform/api');
+    const close = button(page, 'Close inspector');
+    const reopen = button(page, 'Open inspector');
+    for (const width of [1440, 1024, 390, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      await row.click();
+      await expect(close).toBeVisible();
+      if (width < 768) {
+        const inspector = page.getByRole('dialog', { name: 'applications/platform/api' });
+        await expect(inspector.locator(':focus')).toHaveCount(1);
+        await page.keyboard.press('Shift+Tab');
+        await expect(inspector.locator(':focus')).toHaveCount(1);
+      }
+      await button(page, 'Edit secret').click();
+      await button(page, 'Close secret workspace').click();
+      await close.click();
+      await expect(reopen).toBeInViewport({ ratio: 1 });
+      const historySize = await page.evaluate(() => window.history.length);
+      await row.press('Enter');
+      await expect(close).toBeVisible();
+      expect(await page.evaluate(() => window.history.length)).toBe(historySize);
+      await close.click();
+      await reopen.click();
+      await expect(button(page, 'Edit secret')).toBeVisible();
+      await close.click();
+    }
+  });
+
+  test('Inspector fits a resized workspace and keeps the last tab reachable', async ({ page }) => {
+    await page.goto('/explorer/applications?secret=shared');
+    await button(page, 'Dock inspector at right').click();
+    const separator = page.getByRole('separator', { name: 'Resize right inspector' });
+    await separator.focus();
+    for (let i = 0; i < 16; i++) await page.keyboard.press('ArrowLeft');
+    await page.setViewportSize({ width: 768, height: 720 });
+    await expect(page.getByRole('separator', { name: 'Resize bottom inspector' })).toBeVisible();
+    const row = button(page, 'Inspect secret shared');
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await expect(separator).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 600 });
+    const tabs = page.getByRole('dialog').getByRole('tablist');
+    await expect(tabs).toHaveCSS('overflow-x', 'auto');
+    const access = tabs.getByRole('tab', { name: 'Access' });
+    await access.click();
+    await expect(access).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('Policy read errors on a phone keep a way back to the list', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.route('**/v1/sys/policies/acl/default', (route) => route.fulfill({
+      status: 403,
+      json: { errors: ['permission denied'] },
+    }));
+    await page.goto('/access-control/policies');
+    const policy = page.getByRole('button', { name: /^default\s/ });
+    await policy.click();
+    await expect(page.getByText(/This policy could not be loaded/)).toBeVisible();
+    await expect(page.getByText(/Use the raw HCL view/)).toHaveCount(0);
+    await button(page, 'All policies').click();
+    await expect(policy).toBeInViewport();
   });
 
   test('01 Mount replacement invalidates previously read data', async ({ page }) => {

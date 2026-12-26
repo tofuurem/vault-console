@@ -42,6 +42,7 @@ interface ExplorerMainProps {
   readonly mounts: readonly KvV2Mount[];
   readonly directory: VaultQueryState<readonly string[]>;
   readonly selectedPath: string | null;
+  readonly selectionKey?: string;
   readonly details: VaultQueryState<KvSecretDetails>;
   readonly onSelectSecret: (path: string) => void;
   readonly onNavigateToFolder: (path: string) => void;
@@ -99,15 +100,19 @@ export default function ExplorerMain(props: ExplorerMainProps) {
   });
   const clipboard = useDirectoryClipboard(props.onClipboardFeedback);
   const canEditSelected = Boolean(
-    selectedPath && props.onEditSecret && canAttemptKvAction(props.permissions, 'canEdit'),
+    inspectorOpen && selectedPath && props.onEditSecret && canAttemptKvAction(props.permissions, 'canEdit'),
   );
   useKeyboardShortcut([EDIT_SECRET_SHORTCUT_KEY], () => props.onEditSecret?.(), canEditSelected);
 
   useEffect(() => {
     if (!selectedPath) return;
-    setInspectorOpen(true);
     setInspectorTab('data');
   }, [selectedPath]);
+
+  // Re-selecting a closed secret is a new navigation even when its URL is unchanged.
+  useEffect(() => {
+    if (selectedPath) setInspectorOpen(true);
+  }, [selectedPath, props.selectionKey]);
 
   return (
     <InspectorDock

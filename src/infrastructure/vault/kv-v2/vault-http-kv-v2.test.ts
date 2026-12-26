@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { VaultSession } from '@/domain/vault/contracts';
+import { versionState } from '@/domain/vault/kv-version-state';
 import { vaultToken } from '@/domain/vault/sensitive-value';
 import { VaultHttpClient, type VaultFetch } from '../http/vault-http-client';
 import { VaultKvV2Adapter } from './vault-kv-v2-adapter';
@@ -182,6 +183,38 @@ describe('VaultKvV2Adapter', () => {
     expect(fetchRequest.mock.calls[1][1]?.body).toBe(
       JSON.stringify({ data: { password: 'replacement' } }),
     );
+  });
+
+  it('does not turn a recent deletion into a future deadline when the response crosses a second', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-20T09:25:29.983Z'));
+    const fetchRequest = vi.fn<VaultFetch>().mockImplementation(async () => {
+      const response = jsonResponse({
+        data: {
+          created_time: '2026-12-20T09:25:28.565Z',
+          updated_time: '2026-12-20T09:25:29.977Z',
+          current_version: 2,
+          oldest_version: 1,
+          max_versions: 0,
+          cas_required: false,
+          delete_version_after: '0s',
+          versions: {
+            '1': { created_time: '2026-12-20T09:25:28.565Z', deletion_time: '2026-12-20T09:25:29.972Z', destroyed: false },
+            '2': { created_time: '2026-12-20T09:25:29.977Z', deletion_time: '2026-12-20T09:25:59.977Z', destroyed: false },
+          },
+        },
+      });
+      response.headers.set('Date', 'Sun, 20 Dec 2026 09:25:29 GMT');
+      now.mockReturnValue(Date.parse('2026-12-20T09:25:30.003Z'));
+      return response;
+    });
+    const gateway = new VaultKvV2Adapter(new VaultHttpClient(fetchRequest));
+    try {
+      const history = await gateway.readSecretMetadata(session, 'secret', 'apps/db');
+      expect(versionState(history.versions[1])).toBe('deleted');
+      expect(versionState(history.versions[0])).toBe('scheduled');
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('parses rich key metadata in newest-first version order', async () => {

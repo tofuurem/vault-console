@@ -5,6 +5,20 @@ import { describe, expect, it, vi } from 'vitest';
 import Modal from './Modal';
 
 describe('Modal', () => {
+  it('preserves the outer scroll lock while a nested dialog closes', () => {
+    const original = document.body.style.overflow;
+    const dialogs = (inner: boolean) => (
+      <Modal open title="Outer" onClose={() => undefined}>
+        <Modal open={inner} title="Inner" onClose={() => undefined}>Confirm</Modal>
+      </Modal>
+    );
+    const { rerender, unmount } = render(dialogs(true));
+    rerender(dialogs(false));
+    expect(document.body.style.overflow).toBe('hidden');
+    unmount();
+    expect(document.body.style.overflow).toBe(original);
+  });
+
   it('labels the dialog, traps keyboard focus, closes with Escape, and restores focus', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

@@ -12,6 +12,7 @@ const FOCUSABLE = [
 // Nested dialogs (a drawer opened from a full-screen inspector) each install a
 // document listener; only the most recently opened one may react to keys.
 const openDialogs: symbol[] = [];
+let initialOverflow = '';
 
 function isTopmost(token: symbol): boolean {
   return openDialogs[openDialogs.length - 1] === token;
@@ -19,7 +20,8 @@ function isTopmost(token: symbol): boolean {
 
 function focusableElements(container: HTMLElement): readonly HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => (
-    element.getAttribute('aria-hidden') !== 'true'
+    element.tabIndex >= 0 && !element.closest('[hidden], [inert], [aria-hidden="true"]')
+    && (element.checkVisibility?.({ visibilityProperty: true }) ?? getComputedStyle(element).display !== 'none')
   ));
 }
 
@@ -36,6 +38,10 @@ export function useDialogFocus(
     if (!active || !containerRef.current) return;
     const container = containerRef.current;
     const token = Symbol('dialog');
+    if (!openDialogs.length) {
+      initialOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
     openDialogs.push(token);
     previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     (focusableElements(container)[0] ?? container).focus();
@@ -56,7 +62,10 @@ export function useDialogFocus(
       }
       const first = elements[0];
       const last = elements[elements.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (!container.contains(document.activeElement) || document.activeElement === container) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -67,9 +76,11 @@ export function useDialogFocus(
 
     document.addEventListener('keydown', handleKeyDown);
     return () => {
+      const restoreFocus = isTopmost(token);
       openDialogs.splice(openDialogs.indexOf(token), 1);
       document.removeEventListener('keydown', handleKeyDown);
-      previousFocus.current?.focus();
+      if (!openDialogs.length) document.body.style.overflow = initialOverflow;
+      if (restoreFocus) previousFocus.current?.focus();
       previousFocus.current = null;
     };
   }, [active, containerRef]);

@@ -5,13 +5,13 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 
 import {
   loadInspectorPreferences,
   saveInspectorPreferences,
   type InspectorDockPlacement,
-  type InspectorPreferences,
 } from '@/application/preferences/inspector-preferences';
 import Tooltip from '@/components/base/Tooltip';
 import { useDialogFocus } from '@/components/base/useDialogFocus';
@@ -69,6 +69,20 @@ function startPointerResize(
   handle.addEventListener('pointercancel', stop);
 }
 
+// Leave space for the folder controls even when a saved desktop width
+// is restored on a tablet or the sidebar expands.
+function useRightDockLimit(container: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(window.innerWidth);
+  useEffect(() => {
+    const root = container.current;
+    if (!root || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [container]);
+  return Math.min(720, Math.floor(width) - 366);
+}
+
 export default function InspectorDock({
   open,
   path,
@@ -84,6 +98,10 @@ export default function InspectorDock({
   ));
   const [fullScreen, setFullScreen] = useState(false);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 768);
+  const limit = useRightDockLimit(containerRef);
+  const allowRight = limit >= 280;
+  const placement = allowRight ? preferences.placement : 'bottom';
+  const rightWidth = Math.min(preferences.rightWidth, limit);
   const visible = open && Boolean(path);
   const fullScreenVisible = visible && (fullScreen || narrow);
   const dockedVisible = visible && !fullScreenVisible;
@@ -97,15 +115,6 @@ export default function InspectorDock({
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, []);
-
-  useEffect(() => {
-    if (!fullScreenVisible) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [fullScreenVisible]);
 
   const exitFullScreen = () => {
     if (narrow) onClose();
@@ -129,7 +138,7 @@ export default function InspectorDock({
   const updateRightWidth = (clientX: number) => {
     const bounds = containerRef.current?.getBoundingClientRect();
     if (!bounds?.width) return;
-    const maximum = Math.min(720, bounds.width * 0.7);
+    const maximum = limit;
     setPreferences((current) => ({
       ...current,
       rightWidth: clamp(bounds.right - clientX, 280, maximum),
@@ -154,9 +163,9 @@ export default function InspectorDock({
       : {
           ...current,
           rightWidth: clamp(
-            current.rightWidth + (event.key === 'ArrowLeft' ? 24 : -24),
+            Math.min(current.rightWidth, limit) + (event.key === 'ArrowLeft' ? 24 : -24),
             280,
-            720,
+            limit,
           ),
         });
   };
@@ -167,7 +176,7 @@ export default function InspectorDock({
 
   return (
     <main ref={containerRef} id="main-content" tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      {preferences.placement === 'bottom' ? (
+      {placement === 'bottom' ? (
         <>
           <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
           {dockedVisible && (
@@ -189,7 +198,7 @@ export default function InspectorDock({
               <aside aria-label="Secret inspector" className="flex min-h-[180px] shrink-0 flex-col border-t border-background-200 bg-background-50" style={{ height: `${preferences.bottomRatio * 100}%` }}>
                 <InspectorHeader
                   path={path}
-                  preferences={preferences}
+                  placement={placement} allowRight={allowRight}
                   fullScreen={false}
                   onPlacementChange={setPlacement}
                   onEnterFullScreen={() => setFullScreen(true)}
@@ -211,8 +220,8 @@ export default function InspectorDock({
                 aria-label="Resize right inspector"
                 aria-orientation="vertical"
                 aria-valuemin={280}
-                aria-valuemax={720}
-                aria-valuenow={Math.round(preferences.rightWidth)}
+                aria-valuemax={limit}
+                aria-valuenow={Math.round(rightWidth)}
                 tabIndex={0}
                 onPointerDown={(event) => startPointerResize(event, updateRightWidth, 'clientX')}
                 onKeyDown={(event) => resizeFromKeyboard(event, 'right')}
@@ -220,10 +229,10 @@ export default function InspectorDock({
               >
                 <span className="h-12 w-0.5 rounded-full bg-background-400 group-hover:bg-primary-400" />
               </div>
-              <aside aria-label="Secret inspector" className="flex min-h-0 shrink-0 flex-col border-l border-background-200 bg-background-50" style={{ width: `${preferences.rightWidth}px` }}>
+              <aside aria-label="Secret inspector" className="flex min-h-0 shrink-0 flex-col border-l border-background-200 bg-background-50" style={{ width: rightWidth }}>
                 <InspectorHeader
                   path={path}
-                  preferences={preferences}
+                  placement={placement} allowRight={allowRight}
                   fullScreen={false}
                   onPlacementChange={setPlacement}
                   onEnterFullScreen={() => setFullScreen(true)}
@@ -237,14 +246,14 @@ export default function InspectorDock({
         </div>
       )}
 
-      {!visible && path && <OpenInspectorButton onOpen={onOpen} />}
+      {!visible && path && <OpenInspectorButton path={path} onOpen={onOpen} />}
 
       {fullScreenVisible && (
         <div className="fixed inset-0 z-fullscreen bg-background-50">
           <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={path ?? 'Secret inspector'} tabIndex={-1} className="flex h-full min-h-0 flex-col">
             <InspectorHeader
               path={path}
-              preferences={preferences}
+              placement={placement} allowRight={allowRight}
               fullScreen
               onPlacementChange={setPlacement}
               onEnterFullScreen={() => setFullScreen(true)}
@@ -261,19 +270,27 @@ export default function InspectorDock({
   );
 }
 
-function OpenInspectorButton({ onOpen }: { readonly onOpen: () => void }) {
+function OpenInspectorButton({ path, onOpen }: { readonly path: string; readonly onOpen: () => void }) {
   return (
-    <Tooltip content="Open inspector" position="left">
-      <button type="button" aria-label="Open inspector" onClick={onOpen} className="absolute right-0 top-1/2 z-10 flex h-12 w-11 -translate-y-1/2 items-center justify-center rounded-l-md border border-r-0 border-background-300 bg-background-50 text-foreground-400 hover:text-foreground-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:w-6">
-        <i className="ri-arrow-left-s-line text-sm" aria-hidden="true" />
-      </button>
-    </Tooltip>
+    <button
+      type="button"
+      aria-label="Open inspector"
+      title={path}
+      onClick={onOpen}
+      className="flex min-h-11 w-full shrink-0 items-center gap-2 border-t border-background-300 bg-background-50 px-4 text-xs hover:bg-background-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-400 sm:min-h-9"
+    >
+      <i aria-hidden="true" className="ri-layout-bottom-2-line text-base text-primary-600" />
+      <span className="shrink-0 font-medium text-primary-700">Open inspector</span>
+      <span className="min-w-0 flex-1 truncate text-left font-mono text-foreground-600">{path}</span>
+      <i aria-hidden="true" className="ri-arrow-up-s-line text-base" />
+    </button>
   );
 }
 
 function InspectorHeader({
   path,
-  preferences,
+  placement,
+  allowRight,
   fullScreen,
   onPlacementChange,
   onEnterFullScreen,
@@ -281,15 +298,16 @@ function InspectorHeader({
   onClose,
 }: {
   readonly path: string | null;
-  readonly preferences: InspectorPreferences;
+  readonly placement: InspectorDockPlacement;
+  readonly allowRight: boolean;
   readonly fullScreen: boolean;
   readonly onPlacementChange: (placement: InspectorDockPlacement) => void;
   readonly onEnterFullScreen: () => void;
   readonly onExitFullScreen: () => void;
   readonly onClose: () => void;
 }) {
-  const placementClass = (placement: InspectorDockPlacement) => (
-    !fullScreen && preferences.placement === placement
+  const placementClass = (target: InspectorDockPlacement) => (
+    !fullScreen && placement === target
       ? 'bg-primary-100 text-primary-700'
       : 'text-foreground-400 hover:bg-background-100 hover:text-foreground-700'
   );
@@ -301,9 +319,9 @@ function InspectorHeader({
         <Tooltip content="Dock inspector at bottom">
           <button type="button" aria-label="Dock inspector at bottom" onClick={() => onPlacementChange('bottom')} className={`hidden h-11 w-11 items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:h-6 sm:w-6 md:flex ${placementClass('bottom')}`}><i className="ri-layout-bottom-2-line text-xs" aria-hidden="true" /></button>
         </Tooltip>
-        <Tooltip content="Dock inspector at right">
+        {allowRight && <Tooltip content="Dock inspector at right">
           <button type="button" aria-label="Dock inspector at right" onClick={() => onPlacementChange('right')} className={`hidden h-11 w-11 items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:h-6 sm:w-6 md:flex ${placementClass('right')}`}><i className="ri-layout-right-2-line text-xs" aria-hidden="true" /></button>
-        </Tooltip>
+        </Tooltip>}
         <Tooltip content={fullScreen ? 'Exit full screen' : 'Open inspector full screen'}>
           <button type="button" aria-label={fullScreen ? 'Exit inspector full screen' : 'Open inspector full screen'} onClick={fullScreen ? onExitFullScreen : onEnterFullScreen} className="flex h-11 w-11 items-center justify-center rounded text-foreground-400 hover:bg-background-100 hover:text-foreground-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 sm:h-6 sm:w-6"><i className={fullScreen ? 'ri-fullscreen-exit-line text-xs' : 'ri-fullscreen-line text-xs'} aria-hidden="true" /></button>
         </Tooltip>

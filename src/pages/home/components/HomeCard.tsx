@@ -17,7 +17,7 @@ export function HomeCard({ title, icon, action, children, className = '' }: Home
       aria-labelledby={headingId}
       className={`min-w-0 rounded-lg border border-background-200 bg-background-50 ${className}`}
     >
-      <header className="flex min-h-11 items-center justify-between gap-2 border-b border-background-200 px-4 py-2">
+      <header className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-background-200 px-4 py-2">
         <h2 id={headingId} className="flex items-center gap-2 text-xs font-semibold text-foreground-800">
           <i className={`${icon} text-sm text-foreground-400`} aria-hidden="true" />
           {title}

@@ -18,6 +18,7 @@ export const engineQueryKeys = {
 
 function clearMountQueries(client: QueryClient, path: string) {
   // Removing the queries also cancels any in-flight reads before the new mount is rendered.
+  client.removeQueries({ queryKey: engineQueryKeys.tune(path), exact: true });
   client.removeQueries({
     predicate: ({ queryKey }) => queryKey[0] === 'vault' && queryKey[2] === path
       && ['engine', 'kv-directory', 'kv-secret', 'kv-permissions', 'kv-mount-config', 'kv-mount-config-permissions'].includes(String(queryKey[1])),

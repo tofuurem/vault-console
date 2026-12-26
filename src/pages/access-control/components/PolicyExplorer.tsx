@@ -34,7 +34,7 @@ export default function PolicyExplorer({
   const selected = selectedPolicy.status === 'success' ? selectedPolicy.data : undefined;
 
   return (
-    <section aria-labelledby="policies-heading" className="flex min-h-0 flex-1 flex-col">
+    <section aria-labelledby="policies-heading" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
       <header className="shrink-0 border-b border-background-200 px-5 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -43,20 +43,20 @@ export default function PolicyExplorer({
               <span className="text-xs text-foreground-400">{policyNames.length}</span>
             </div>
           </div>
-          <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto">
             <Button type="button" size="sm" onClick={onRefresh} aria-label="Refresh policies">
               <i className="ri-refresh-line" aria-hidden="true" />
             </Button>
             <label className="relative min-w-0 flex-1 sm:w-auto">
               <span className="sr-only">Search policies</span>
               <i className="ri-search-line absolute left-2 top-1/2 -translate-y-1/2 text-xs text-foreground-400" aria-hidden="true" />
-              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search policy names" className="h-11 w-full rounded-md border border-background-300 bg-background-50 pl-6 pr-2.5 text-xs focus:border-primary-400 focus:outline-none sm:h-7 sm:w-56" />
+              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search policy names" className="h-11 w-full rounded-md border border-background-300 bg-background-50 pl-6 pr-2.5 text-xs focus:border-primary-400 focus:outline-none sm:h-7 lg:w-56" />
             </label>
           </div>
         </div>
       </header>
-      <div className="flex min-h-0 flex-1">
-        <div className={`${selectedName ? 'hidden sm:block' : 'w-full'} shrink-0 overflow-y-auto border-r border-background-200 sm:w-[340px]`}>
+      <div className="flex min-h-[min(12rem,45dvh)] flex-1">
+        <div className={`${selectedName ? 'hidden lg:block' : 'w-full'} shrink-0 overflow-y-auto border-r border-background-200 lg:w-[340px]`}>
           {filtered.map((name) => {
             const kind = classifyPolicyName(name);
             return (
@@ -78,7 +78,12 @@ export default function PolicyExplorer({
             );
           })}
         </div>
-        <div className={`${selectedName ? 'flex-1' : 'hidden sm:block'} min-w-0 overflow-y-auto`}>
+        <div className={`${selectedName ? 'flex-1' : 'hidden lg:block'} min-w-0 overflow-y-auto`}>
+          {selectedName && (
+            <button type="button" onClick={() => onSelect(undefined)} className="min-h-11 px-4 text-xs font-medium text-primary-600 lg:hidden">
+              <i className="ri-arrow-left-line mr-1" aria-hidden="true" />All policies
+            </button>
+          )}
           {!selectedName && (
             <div className="flex h-full flex-col items-center justify-center text-center">
               <i className="ri-file-code-line mb-2 text-2xl text-foreground-300" aria-hidden="true" />
@@ -97,9 +102,6 @@ export default function PolicyExplorer({
           {selected && (
             <div className="space-y-5 p-4 sm:p-5">
               <div>
-                <button type="button" onClick={() => onSelect(undefined)} className="mb-3 text-xs font-medium text-primary-600 sm:hidden">
-                  <i className="ri-arrow-left-line mr-1" aria-hidden="true" />All policies
-                </button>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="break-all font-mono text-sm font-semibold text-foreground-900">{selected.name}</h2>
                   <PolicyBadge kind={selected.kind} />
@@ -110,7 +112,11 @@ export default function PolicyExplorer({
                   </p>
                 )}
               </div>
-              {selected.rules ? (
+              {!selected.readable ? (
+                <p role="alert" className="rounded-md border border-warning-200 bg-warning-50 p-3 text-xs leading-5 text-warning-800">
+                  This policy could not be loaded. Check your access or refresh the policies to try again.
+                </p>
+              ) : selected.rules ? (
                 <div>
                   <h3 className="text-[10px] font-semibold uppercase tracking-wider text-foreground-500">Paths and capabilities</h3>
                   <div className="mt-2 space-y-2">
@@ -133,7 +139,7 @@ export default function PolicyExplorer({
                   This policy cannot be represented safely in the visual editor. Use the raw HCL view for inspection.
                 </div>
               )}
-              {selected.hcl && (
+              {selected.readable && selected.hcl && (
                 <div>
                   <button type="button" onClick={() => setShowHcl((current) => !current)} className="text-xs font-medium text-primary-600">
                     {showHcl ? 'Hide' : 'Show'} raw HCL

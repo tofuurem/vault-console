@@ -28,13 +28,10 @@ export default function Modal({
   useEffect(() => {
     if (open) {
       setVisible(true);
-      document.body.style.overflow = 'hidden';
     } else {
       const t = setTimeout(() => setVisible(false), 150);
-      document.body.style.overflow = '';
       return () => clearTimeout(t);
     }
-    return () => { document.body.style.overflow = ''; };
   }, [open]);
 
   useDialogFocus(open && visible, dialogRef, onClose);
@@ -42,7 +39,7 @@ export default function Modal({
   if (!visible) return null;
 
   return (
-    <div className="fixed inset-0 z-modal flex items-center justify-center">
+    <div inert={!open} className="fixed inset-0 z-modal flex items-center justify-center">
       <div aria-hidden="true" className={`absolute inset-0 bg-overlay/40 ${open ? 'modal-backdrop-enter' : ''}`} onClick={onClose} />
       <div
         ref={dialogRef}

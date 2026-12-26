@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { bindKvMount } from '@/application/vault/bind-kv-mount';
 import { KvV2GatewayContext, useKvV2Gateway } from '@/application/vault/KvV2GatewayContext';
@@ -100,6 +100,7 @@ export default function ExplorerPage() {
 
 function ExplorerWorkspace() {
   const navigate = useNavigate();
+  const location = useLocation();
   const params = useParams<{ mount?: string; '*': string }>();
   const [searchParams] = useSearchParams();
   const { mountsState, refreshMounts, manageMount } = useAuthenticatedShell();
@@ -166,7 +167,8 @@ function ExplorerWorkspace() {
   }, [activeMount, recordRecent, selectedDetails?.secret, selectedPath]);
 
   const selectSecret = (path: string) => {
-    navigate(explorerRoute(activeMount, directoryPathForSecret(path), path));
+    const route = explorerRoute(activeMount, directoryPathForSecret(path), path);
+    navigate(route, { replace: route === location.pathname + location.search });
   };
   const navigateFolder = (path: string) => navigate(explorerRoute(activeMount, path));
   if (requestedMount && !visibleMount && mountsState.status === 'success') {
@@ -189,6 +191,7 @@ function ExplorerWorkspace() {
     directory,
     selectedPath,
     details,
+    selectionKey: location.key,
     onSelectSecret: selectSecret,
     onNavigateToFolder: navigateFolder,
     onNavigateToBreadcrumb: navigateFolder,
