@@ -15,7 +15,7 @@ concurrency:
 
 env:
   CI: "1"
-  NODE_VERSION: 22.23.2
+  NODE_VERSION: 26.15.0
 
 jobs:
   quality:
@@ -26,7 +26,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -34,6 +34,8 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Run quality gate
         run: npm run quality
+      - name: Check E2E and configuration types
+        run: npm run type-check:tools
       - name: Enforce security-boundary coverage
         run: npm run test:coverage
       - name: Build production assets
@@ -53,24 +55,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: 2.2.2
+          - version: 2.2.3
+            digest: sha256:df86384e9c87a4b5fdabfd7440a2f00ca5689cbc78742278d53900dec781bf0f
             tier: primary
+          - version: 2.2.2
+            digest: sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+            tier: comparison
           - version: 2.1.2
+            digest: sha256:c2f666266f383d2cf424d86b8bb8ce7d065562173ffec2b476d762943608bb55
             tier: compatibility
+    env:
+      VAULT_TEST_IMAGE: hashicorp/vault:${{ matrix.version }}@${{ matrix.digest }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
       - name: Run Vault integration suite
-        env:
-          VAULT_TEST_IMAGE: hashicorp/vault:${{ matrix.version }}
         run: npm run test:vault
+      - name: Test Activity against a disposable Vault file audit device
+        run: npm run test:activity
 
   production-e2e:
     name: Production E2E ${{ matrix.tier }} (Vault ${{ matrix.version }})
@@ -80,15 +89,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: 2.2.2
+          - version: 2.2.3
+            digest: sha256:df86384e9c87a4b5fdabfd7440a2f00ca5689cbc78742278d53900dec781bf0f
             tier: primary
+          - version: 2.2.2
+            digest: sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+            tier: comparison
           - version: 2.1.2
+            digest: sha256:c2f666266f383d2cf424d86b8bb8ce7d065562173ffec2b476d762943608bb55
             tier: compatibility
+    env:
+      VAULT_TEST_IMAGE: hashicorp/vault:${{ matrix.version }}@${{ matrix.digest }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -99,12 +115,15 @@ jobs:
       - name: Smoke-test hardened production image
         run: npm run test:container
       - name: Run production-container browser suite
-        env:
-          VAULT_TEST_IMAGE: hashicorp/vault:${{ matrix.version }}
         run: npm run test:e2e
+      - name: Test critical flows on WebKit
+        if: matrix.tier == 'primary'
+        run: |
+          npx playwright install --with-deps webkit
+          E2E_WEBKIT_SMOKE=1 npm run test:e2e
       - name: Upload failure diagnostics
         if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: production-e2e-${{ matrix.version }}-failure-${{ github.run_id }}
           path: |
@@ -112,3 +131,50 @@ jobs:
             playwright-report/
           if-no-files-found: ignore
           retention-days: 7
+
+  audit-reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Check races and Go dependencies
+        working-directory: services/audit-reader
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  image-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Enable arm64 build steps
+        if: matrix.arch == 'arm64'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - name: Build runtime image
+        run: docker build --platform linux/${{ matrix.arch }} --tag vault-console:${{ matrix.arch }} .
+      - name: Save runtime SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: vault-console:${{ matrix.arch }}
+          format: spdx-json
+          artifact-name: vault-console-${{ matrix.arch }}.spdx.json
+          upload-release-assets: false
+      - name: Check runtime packages
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: vault-console:${{ matrix.arch }}
+          output-format: table
+          severity-cutoff: high
+          fail-build: true
