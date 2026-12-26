@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useSessionExpiryFromErrors } from '@/application/vault/access-lifecycle/lifecycle-queries';
 import { useVaultSession } from '@/application/vault/VaultSessionContext';
 import { enginePath } from '@/domain/engines/engines';
 import { useEnginesGateways } from './EnginesGatewayContext';
+import { useLocalMutation } from './useLocalMutation';
 import { engineQueryKeys } from './useSecretEngines';
 
 /**
@@ -27,8 +28,8 @@ export function useEngineList(mount: string, path: string) {
 export function useEngineRead(mount: string) {
   const { api } = useEnginesGateways();
   const vault = useVaultSession();
-  return useMutation({
-    mutationFn: (path: string) => api.read(vault.session!, enginePath(mount, path)),
+  return useLocalMutation({
+    mutationFn: (path: string, signal) => api.read(vault.session!, enginePath(mount, path), signal),
   });
 }
 
@@ -41,7 +42,7 @@ export function useEngineWrite(mount: string) {
   const { api } = useEnginesGateways();
   const vault = useVaultSession();
   const invalidate = useInvalidateMount(mount);
-  return useMutation({
+  return useLocalMutation({
     mutationFn: ({ path, body }: { readonly path: string; readonly body: Readonly<Record<string, unknown>> }) =>
       api.write(vault.session!, enginePath(mount, path), body),
     onSuccess: invalidate,
@@ -52,7 +53,7 @@ export function useEngineDelete(mount: string) {
   const { api } = useEnginesGateways();
   const vault = useVaultSession();
   const invalidate = useInvalidateMount(mount);
-  return useMutation({
+  return useLocalMutation({
     mutationFn: (path: string) => api.remove(vault.session!, enginePath(mount, path)),
     onSuccess: invalidate,
   });

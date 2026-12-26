@@ -1,6 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
-
-import { useSessionExpiryFromErrors } from '@/application/vault/access-lifecycle/lifecycle-queries';
+import { useLocalMutation } from '@/application/engines/useLocalMutation';
 import { useVaultSession } from '@/application/vault/VaultSessionContext';
 import type {
   DataKeyInput,
@@ -18,24 +16,14 @@ import type {
 import type { VaultSession } from '@/domain/vault/contracts';
 import { useTransitGateway } from './TransitGatewayContext';
 
-/**
- * Cryptographic operations are explicit actions, never queries: their inputs
- * and outputs live only in the component that asked. `gcTime: 0` drops the
- * mutation (variables included) from the mutation cache as soon as that
- * component unmounts.
- */
 function useTransitMutation<Input, Output>(
   run: (gateway: TransitEngineGateway, session: VaultSession, input: Input) => Promise<Output>,
 ) {
   const gateway = useTransitGateway();
   const vault = useVaultSession();
-  const mutation = useMutation({
+  return useLocalMutation({
     mutationFn: (input: Input) => run(gateway, vault.session!, input),
-    gcTime: 0,
-    retry: false,
   });
-  useSessionExpiryFromErrors(vault.expireSession, mutation.error);
-  return mutation;
 }
 
 export function useTransitEncrypt(mount: string, key: string) {

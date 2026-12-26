@@ -168,9 +168,17 @@ function BrowserBody({ engine, subPath, navigateTo }: EnginePageProps) {
   const readError = read.isError ? normalizeVaultError(read.error) : undefined;
   const keys = list.data ?? [];
 
-  const readPath = () => read.mutate(subPath, {
-    onSuccess: (value) => setResponse({ title: `Read ${fullPath}`, value }),
-  });
+  const clearResponse = () => {
+    read.reset();
+    write.reset();
+    setResponse(undefined);
+  };
+  const readPath = () => {
+    clearResponse();
+    read.mutate(subPath, {
+      onSuccess: (value) => setResponse({ title: `Read ${fullPath}`, value }),
+    });
+  };
   const deletePath = async () => {
     const confirmed = await confirm({
       title: 'Delete path',
@@ -178,10 +186,10 @@ function BrowserBody({ engine, subPath, navigateTo }: EnginePageProps) {
       confirmLabel: 'Delete',
     });
     if (!confirmed) return;
+    clearResponse();
     remove.mutate(subPath, {
       onSuccess: () => {
         toast.success(`Deleted ${fullPath}.`);
-        setResponse(undefined);
       },
       onError: (error) => toast.error(describeVaultError(error), { title: 'Delete failed' }),
     });
@@ -204,7 +212,7 @@ function BrowserBody({ engine, subPath, navigateTo }: EnginePageProps) {
               </Button>
             </>
           )}
-          <Button size="sm" onClick={() => setWriteOpen(true)}>
+          <Button size="sm" onClick={() => { clearResponse(); setWriteOpen(true); }}>
             <i className="ri-edit-line" aria-hidden="true" />
             Write
           </Button>
@@ -221,7 +229,7 @@ function BrowserBody({ engine, subPath, navigateTo }: EnginePageProps) {
         <p role="alert" className="rounded-md border border-danger-200 bg-danger-50 px-3 py-2 text-xs text-danger-700">{describeVaultError(readError)}</p>
       )}
       {response && (
-        <ApiResponsePanel title={response.title} response={response.value} onDismiss={() => setResponse(undefined)} />
+        <ApiResponsePanel requestId={read.requestId + write.requestId} title={response.title} response={response.value} onDismiss={clearResponse} />
       )}
 
       {list.isPending && <ContentSkeleton variant="list" label="Listing path" />}

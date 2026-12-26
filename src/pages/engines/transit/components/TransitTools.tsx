@@ -26,6 +26,7 @@ function ToolCard({ title, description, children }: { readonly title: string; re
 }
 
 function RandomBytesTool({ mount }: { readonly mount: string }) {
+  const [meta, setMeta] = useState('');
   const mutation = useTransitRandomBytes(mount);
   const [bytes, setBytes] = useState('32');
   const [format, setFormat] = useState<ByteFormat>('base64');
@@ -34,6 +35,7 @@ function RandomBytesTool({ mount }: { readonly mount: string }) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (error) return;
+    setMeta(`${Number(bytes)} bytes, ${format}`);
     mutation.mutate({ bytes: Number(bytes), format, source });
   };
   return (
@@ -48,7 +50,7 @@ function RandomBytesTool({ mount }: { readonly mount: string }) {
         <SubmitRow label="Generate" icon="ri-dice-line" pending={mutation.isPending} />
         {mutation.data && (
           <ResultPanel title="Random bytes" onClear={() => mutation.reset()}>
-            <SecretOutput key={mutation.data} label="Random bytes" value={mutation.data} masked meta={mutation.variables ? `${mutation.variables.bytes} bytes, ${mutation.variables.format}` : undefined} />
+            <SecretOutput key={mutation.data} label="Random bytes" value={mutation.data} masked meta={meta} />
           </ResultPanel>
         )}
       </form>
@@ -57,6 +59,7 @@ function RandomBytesTool({ mount }: { readonly mount: string }) {
 }
 
 function HashTool({ mount }: { readonly mount: string }) {
+  const [meta, setMeta] = useState('');
   const mutation = useTransitHash(mount);
   const input = usePayloadInput();
   const [algorithm, setAlgorithm] = useState(DEFAULT_HASH_ALGORITHM);
@@ -66,6 +69,7 @@ function HashTool({ mount }: { readonly mount: string }) {
     event.preventDefault();
     setShowErrors(true);
     if (!input.encoded.ok) return;
+    setMeta(`${algorithm}, ${format}`);
     mutation.mutate({ input: input.encoded.value, algorithm, format });
   };
   return (
@@ -80,7 +84,7 @@ function HashTool({ mount }: { readonly mount: string }) {
         <SubmitRow label="Hash" icon="ri-hashtag" pending={mutation.isPending} />
         {mutation.data && (
           <ResultPanel title="Digest" onClear={() => mutation.reset()}>
-            <SecretOutput label="Digest" value={mutation.data} meta={mutation.variables ? `${mutation.variables.algorithm}, ${mutation.variables.format}` : undefined} />
+            <SecretOutput label="Digest" value={mutation.data} meta={meta} />
           </ResultPanel>
         )}
       </form>

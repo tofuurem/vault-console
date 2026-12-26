@@ -46,6 +46,7 @@ describe('database engine hooks', () => {
       await result.current.mutateAsync('web');
     });
     expect(JSON.stringify(client.getQueryCache().getAll().map((query) => query.state.data))).not.toContain('secret-value');
+    expect(client.getMutationCache().getAll()).toHaveLength(0);
     unmount();
     await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0));
   });

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useSessionExpiryFromErrors } from '@/application/vault/access-lifecycle/lifecycle-queries';
+import { useLocalMutation } from '@/application/engines/useLocalMutation';
 import { useVaultSession } from '@/application/vault/VaultSessionContext';
 import type { SshCaSetupInput, SshOtp, SshOtpRequest, SshRoleInput, SshSignInput } from '@/domain/engines/ssh/ssh';
 import { engineQueryKeys } from '../useSecretEngines';
@@ -14,12 +15,6 @@ export const sshQueryKeys = {
   role: (mount: string, name: string) => [...sshQueryKeys.roles(mount), name] as const,
   zeroAddress: (mount: string) => [...sshQueryKeys.root(mount), 'zero-address'] as const,
 };
-
-/**
- * Signed certificates, OTPs, and imported private keys must not outlive the
- * component that asked for them, so those mutations drop out of the cache on unmount.
- */
-const EPHEMERAL = { gcTime: 0, retry: false } as const;
 
 function useSsh() {
   const gateway = useSshGateway();
@@ -42,8 +37,7 @@ export function useSshCa(mount: string) {
 export function useConfigureSshCa(mount: string) {
   const { gateway, session } = useSsh();
   const queryClient = useQueryClient();
-  return useMutation({
-    ...EPHEMERAL,
+  return useLocalMutation({
     mutationFn: (input: SshCaSetupInput) => gateway.configureCa(session(), mount, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: sshQueryKeys.ca(mount) }),
   });
@@ -112,16 +106,14 @@ export function useDeleteSshRole(mount: string) {
 
 export function useSignSshKey(mount: string) {
   const { gateway, session } = useSsh();
-  return useMutation({
-    ...EPHEMERAL,
+  return useLocalMutation({
     mutationFn: (input: SshSignInput) => gateway.signKey(session(), mount, input),
   });
 }
 
 export function useCreateSshOtp(mount: string) {
   const { gateway, session } = useSsh();
-  return useMutation({
-    ...EPHEMERAL,
+  return useLocalMutation({
     mutationFn: ({ role, request }: { readonly role: string; readonly request: SshOtpRequest }) =>
       gateway.createOtp(session(), mount, role, request),
   });
@@ -129,8 +121,7 @@ export function useCreateSshOtp(mount: string) {
 
 export function useVerifySshOtp(mount: string) {
   const { gateway, session } = useSsh();
-  return useMutation({
-    ...EPHEMERAL,
+  return useLocalMutation({
     mutationFn: (otp: SshOtp) => gateway.verifyOtp(session(), mount, otp),
   });
 }

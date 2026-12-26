@@ -1,14 +1,16 @@
-import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react';
+import { lazy, Suspense, useState, type ComponentType, type LazyExoticComponent } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 
 import { useMountDiscovery } from '@/application/engines/useSecretEngines';
+import { useVaultSession } from '@/application/vault/VaultSessionContext';
 import ContentSkeleton from '@/components/base/ContentSkeleton';
 import type { EngineKind } from '@/domain/engines/engines';
 import { normalizeVaultError } from '@/domain/vault/errors';
 import { engineRoute, resolveEngineRoute } from '@/router/engine-route';
 import { explorerRoute } from '@/router/explorer-route';
 import GenericEngineBrowser from './components/GenericEngineBrowser';
-import type { EnginePageProps } from './engine-page';
+import EngineSettingsDrawer from './components/EngineSettingsDrawer';
+import { EngineSettingsContext, type EnginePageProps } from './engine-page';
 
 type EnginePage = LazyExoticComponent<ComponentType<EnginePageProps>>;
 
@@ -42,11 +44,16 @@ const loading = (
 );
 
 export default function EnginesPage() {
+  const { session } = useVaultSession();
+  const [owner, setOwner] = useState({ token: session?.token, server: session?.serverUrl, id: 0 });
+  if (owner.token !== session?.token || owner.server !== session?.serverUrl) {
+    setOwner({ token: session?.token, server: session?.serverUrl, id: owner.id + 1 });
+  }
   const splat = useParams()['*'] ?? '';
   const navigate = useNavigate();
   const engines = useMountDiscovery();
 
-  if (engines.isPending) return loading;
+  if (!session || engines.isPending) return loading;
   if (engines.isError) {
     return <EngineMessage title="Engines could not be listed" message={normalizeVaultError(engines.error).message} />;
   }
@@ -62,18 +69,28 @@ export default function EnginesPage() {
   }
   if (engine.kind === 'kv-v2') return <Navigate to={explorerRoute(engine.path, route.subPath)} replace />;
 
-  const Page = ENGINE_PAGES[engine.kind];
-  const props: EnginePageProps = {
-    engine,
-    subPath: route.subPath,
-    navigateTo: (subPath) => navigate(engineRoute(engine.path, subPath)),
-  };
-  // A remounted engine can reuse the URL but must not inherit local responses or forms.
-  const mountKey = JSON.stringify([engine.path, engine.accessor]);
-  if (!Page) return <GenericEngineBrowser key={mountKey} {...props} />;
   return (
-    <Suspense fallback={loading}>
-      <Page key={mountKey} {...props} />
-    </Suspense>
+    <EngineWorkspace
+      key={JSON.stringify([engine.path, owner.id])}
+      engine={engine}
+      subPath={route.subPath}
+      navigateTo={(subPath) => navigate(engineRoute(engine.path, subPath))}
+    />
+  );
+}
+
+function EngineWorkspace(props: EnginePageProps) {
+  const { engine } = props;
+  const [open, setOpen] = useState(false);
+  const Page = ENGINE_PAGES[engine.kind] ?? GenericEngineBrowser;
+  // A replacement drops every response. Keep the old tune draft isolated for conflict resolution.
+  const mountKey = JSON.stringify([engine.path, engine.kind, engine.accessor]);
+  return (
+    <EngineSettingsContext.Provider value={() => setOpen(true)}>
+      <Suspense fallback={loading}>
+        <Page key={mountKey} {...props} />
+      </Suspense>
+      <EngineSettingsDrawer engine={engine} open={open} onClose={() => setOpen(false)} />
+    </EngineSettingsContext.Provider>
   );
 }

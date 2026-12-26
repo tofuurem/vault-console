@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 
+import { useLocalMutation } from '@/application/engines/useLocalMutation';
 import { engineQueryKeys } from '@/application/engines/useSecretEngines';
 import { useSessionExpiryFromErrors } from '@/application/vault/access-lifecycle/lifecycle-queries';
 import { useVaultSession } from '@/application/vault/VaultSessionContext';
@@ -45,11 +46,6 @@ interface MutationOptions<Input> {
   readonly invalidate?: (input: Input) => readonly QueryKey[];
   /** Keys to drop after success, e.g. a deleted role's detail. */
   readonly remove?: (input: Input) => readonly QueryKey[];
-  /**
-   * The result is secret (credentials). It is dropped from the mutation cache
-   * as soon as the component unmounts and never enters the query cache.
-   */
-  readonly sensitive?: boolean;
 }
 
 function useDatabaseMutation<Input, Result>(
@@ -59,9 +55,8 @@ function useDatabaseMutation<Input, Result>(
   const gateway = useDatabaseGateway();
   const vault = useVaultSession();
   const queryClient = useQueryClient();
-  const mutation = useMutation({
+  return useLocalMutation({
     mutationFn: (input: Input) => run(gateway, vault.session!, input),
-    ...(options.sensitive ? { gcTime: 0 } : {}),
     onSuccess: async (_result, input) => {
       for (const queryKey of options.remove?.(input) ?? []) queryClient.removeQueries({ queryKey, exact: true });
       await Promise.all((options.invalidate?.(input) ?? []).map((queryKey) => (
@@ -69,8 +64,6 @@ function useDatabaseMutation<Input, Result>(
       )));
     },
   });
-  useSessionExpiryFromErrors(vault.expireSession, mutation.error);
-  return mutation;
 }
 
 /* ------------------------------------------------------------------ queries */
@@ -161,7 +154,6 @@ export function useDeleteRole(mount: string) {
 export function useGenerateCredentials(mount: string) {
   return useDatabaseMutation(
     (gateway, session, role: string) => gateway.generateCredentials(session, mount, role),
-    { sensitive: true },
   );
 }
 
@@ -200,7 +192,6 @@ export function useDeleteStaticRole(mount: string) {
 export function useStaticCredentials(mount: string) {
   return useDatabaseMutation(
     (gateway, session, name: string) => gateway.readStaticCredentials(session, mount, name),
-    { sensitive: true },
   );
 }
 

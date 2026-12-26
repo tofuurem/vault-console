@@ -96,13 +96,10 @@ export default function CredentialsPanel({ mount, role }: CredentialsPanelProps)
   const generate = useGenerateCredentials(mount);
   const [response, setResponse] = useState<VaultApiResponse>();
 
-  const run = () => generate.mutate(role, {
-    onSuccess: (value) => {
-      setResponse(value);
-      // Drop the secret from the mutation state; only this component keeps it.
-      generate.reset();
-    },
-  });
+  const run = () => {
+    setResponse(undefined);
+    generate.mutate(role, { onSuccess: setResponse });
+  };
 
   return (
     <section aria-labelledby="database-credentials-title" className="space-y-3 rounded-lg border border-primary-200 bg-primary-50/40 p-3">
@@ -126,7 +123,7 @@ export default function CredentialsPanel({ mount, role }: CredentialsPanelProps)
       )}
       {response && (
         <>
-          <ApiResponsePanel title={`Credentials for ${role}`} response={response} onDismiss={() => setResponse(undefined)} />
+          <ApiResponsePanel requestId={generate.requestId} title={`Credentials for ${role}`} response={response} onDismiss={() => setResponse(undefined)} />
           <LeaseActions
             key={response.leaseId}
             response={response}

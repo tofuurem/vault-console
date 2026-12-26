@@ -101,7 +101,7 @@ export interface EnableEngineInput {
 }
 
 export interface TuneEngineInput {
-  readonly description: string;
+  readonly description?: string;
   /** Omitted fields stay unchanged; an empty string resets to the system default. */
   readonly defaultLeaseTtl?: string;
   readonly maxLeaseTtl?: string;

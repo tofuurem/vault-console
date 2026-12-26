@@ -51,6 +51,13 @@ describe('VaultEnginesAdapter', () => {
     });
   });
 
+  it('does not overwrite an unchanged description when tuning only the TTL', async () => {
+    const fetchRequest = vi.fn<VaultFetch>().mockResolvedValue(json(null, 204));
+    const adapter = new VaultEnginesAdapter(new VaultHttpClient(fetchRequest));
+    await adapter.tuneEngine(session, 'db', { maxLeaseTtl: '2h' });
+    expect(JSON.parse(String(fetchRequest.mock.calls[0][1]?.body))).toEqual({ max_lease_ttl: '2h' });
+  });
+
   it('reads and writes tune settings and rejects unsafe mount paths', async () => {
     const fetchRequest = vi.fn<VaultFetch>()
       .mockResolvedValueOnce(json({ data: { description: 'x', default_lease_ttl: 3600, max_lease_ttl: 86400 } }))

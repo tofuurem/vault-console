@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useEngineTune, useTuneEngine } from '@/application/engines/useSecretEngines';
+import { sameMount, useEngineTune, useTuneEngine, type TuneSnapshot } from '@/application/engines/useSecretEngines';
 import { useToast } from '@/application/notifications/ToastContext';
 import Button from '@/components/base/Button';
 import ContentSkeleton from '@/components/base/ContentSkeleton';
@@ -14,6 +14,7 @@ import {
   formatTtlSeconds,
   secondsToDuration,
   type SecretEngine,
+  type TuneEngineInput,
 } from '@/domain/engines/engines';
 import { describeVaultError, normalizeVaultError } from '@/domain/vault/errors';
 
@@ -28,42 +29,6 @@ export default function EngineSettingsDrawer({ engine, open, onClose }: EngineSe
   const deleting = useRef(false);
   const navigate = useNavigate();
   const toast = useToast();
-  const tune = useEngineTune(engine.path, open);
-  const mutation = useTuneEngine(engine.path);
-  const [description, setDescription] = useState('');
-  const [defaultTtl, setDefaultTtl] = useState('');
-  const [maxTtl, setMaxTtl] = useState('');
-
-  useEffect(() => {
-    if (!open || !tune.data) return;
-    setDescription(tune.data.description);
-    setDefaultTtl(secondsToDuration(tune.data.defaultLeaseTtlSeconds));
-    setMaxTtl(secondsToDuration(tune.data.maxLeaseTtlSeconds));
-    mutation.reset();
-    // Reset only when fresh tune data arrives for an open drawer.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, tune.data]);
-
-  const defaultError = durationError(defaultTtl);
-  const maxError = durationError(maxTtl);
-  const tuneError = tune.isError ? normalizeVaultError(tune.error) : undefined;
-  const saveError = mutation.isError ? normalizeVaultError(mutation.error) : undefined;
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (defaultError || maxError) return;
-    const initial = tune.data;
-    mutation.mutate(
-      {
-        description,
-        // Vault reports effective TTLs; send only edits so inherited defaults stay inherited.
-        defaultLeaseTtl: initial && defaultTtl === secondsToDuration(initial.defaultLeaseTtlSeconds) ? undefined : defaultTtl,
-        maxLeaseTtl: initial && maxTtl === secondsToDuration(initial.maxLeaseTtlSeconds) ? undefined : maxTtl,
-      },
-      { onSuccess: () => toast.success(`Saved settings for ${engine.path}/.`) },
-    );
-  };
-
   return (
     <Drawer open={open} onClose={() => { if (!deleting.current) onClose(); }} title={`${engine.path}/ settings`} width="480px">
       <div className="space-y-5 p-4">
@@ -80,54 +45,10 @@ export default function EngineSettingsDrawer({ engine, open, onClose }: EngineSe
           )}
         </dl>
 
-        {tune.isPending && open && <ContentSkeleton variant="list" label="Loading engine settings" />}
-        {tuneError && (
-          <p role="alert" className="rounded-md border border-warning-200 bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-900">
-            Settings could not be read: {tuneError.message}
-          </p>
-        )}
-        {tune.data && (
-          <form className="space-y-3" onSubmit={submit}>
-            <Textarea
-              label="Description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              rows={2}
-              maxLength={512}
-            />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input
-                label="Default lease TTL"
-                value={defaultTtl}
-                onChange={(event) => setDefaultTtl(event.target.value)}
-                placeholder="System default"
-                hint={`Now: ${formatTtlSeconds(tune.data.defaultLeaseTtlSeconds)}`}
-                error={defaultError}
-                monospace
-              />
-              <Input
-                label="Max lease TTL"
-                value={maxTtl}
-                onChange={(event) => setMaxTtl(event.target.value)}
-                placeholder="System default"
-                hint={`Now: ${formatTtlSeconds(tune.data.maxLeaseTtlSeconds)}`}
-                error={maxError}
-                monospace
-              />
-            </div>
-            {saveError && (
-              <p role="alert" className="rounded-md border border-danger-200 bg-danger-50 px-3 py-2 text-xs text-danger-700">
-                {describeVaultError(saveError)}
-              </p>
-            )}
-            <div className="flex justify-end">
-              <Button type="submit" size="sm" variant="primary" loading={mutation.isPending}>Save settings</Button>
-            </div>
-          </form>
-        )}
+        {open && <EngineTuneEditor engine={engine} />}
 
         <DeleteMountForm
-          key={`${engine.path}-${String(open)}`}
+          key={`${engine.path}-${engine.accessor}-${String(open)}`}
           target={engine}
           enabled={open}
           onPendingChange={(pending) => { deleting.current = pending; }}
@@ -139,5 +60,125 @@ export default function EngineSettingsDrawer({ engine, open, onClose }: EngineSe
         />
       </div>
     </Drawer>
+  );
+}
+
+function EngineTuneEditor({ engine }: { readonly engine: SecretEngine }) {
+  const { query: tune, reload } = useEngineTune(engine);
+  const [snapshot, setSnapshot] = useState<TuneSnapshot>();
+  const [revision, setRevision] = useState(0);
+  // A background refresh must not replace the values the user started editing.
+  if (!snapshot && tune.isSuccess && tune.isFetchedAfterMount && !tune.isFetching) {
+    setSnapshot({ target: engine, settings: tune.data });
+  }
+  const reset = (next?: TuneSnapshot) => {
+    setSnapshot(next);
+    setRevision((value) => value + 1);
+  };
+  return (
+    <>
+      {!snapshot && !tune.isError && <ContentSkeleton variant="list" label="Loading engine settings" />}
+      {(tune.isError || reload.isError) && (
+        <p role="alert" className="rounded-md border border-warning-200 bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-900">
+          Settings could not be read: {normalizeVaultError(reload.error ?? tune.error).message}
+        </p>
+      )}
+      {snapshot && (
+        <TuneForm
+          key={revision}
+          engine={engine}
+          snapshot={snapshot}
+          reloading={reload.isPending}
+          onReload={() => reload.mutate(undefined, { onSuccess: reset })}
+          onSaved={reset}
+        />
+      )}
+    </>
+  );
+}
+
+function TuneForm({ engine, snapshot, reloading, onReload, onSaved }: {
+  readonly engine: SecretEngine;
+  readonly snapshot: TuneSnapshot;
+  readonly reloading: boolean;
+  readonly onReload: () => void;
+  readonly onSaved: () => void;
+}) {
+  const toast = useToast();
+  const mutation = useTuneEngine(engine);
+  const initial = snapshot.settings;
+  const [description, setDescription] = useState(initial.description);
+  const [defaultTtl, setDefaultTtl] = useState(secondsToDuration(initial.defaultLeaseTtlSeconds));
+  const [maxTtl, setMaxTtl] = useState(secondsToDuration(initial.maxLeaseTtlSeconds));
+  const changed = !sameMount(snapshot.target, engine);
+  const busy = reloading || mutation.isPending;
+  const defaultError = durationError(defaultTtl);
+  const maxError = durationError(maxTtl);
+  const saveError = mutation.isError ? normalizeVaultError(mutation.error) : undefined;
+  const edits: TuneEngineInput = {
+    ...(description !== initial.description && { description }),
+    ...(defaultTtl !== secondsToDuration(initial.defaultLeaseTtlSeconds) && { defaultLeaseTtl: defaultTtl }),
+    ...(maxTtl !== secondsToDuration(initial.maxLeaseTtlSeconds) && { maxLeaseTtl: maxTtl }),
+  };
+  const blocked = changed || busy || !Object.keys(edits).length;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (blocked || defaultError || maxError) return;
+    mutation.mutate({ snapshot, edits }, {
+      onSuccess: () => {
+        onSaved();
+        toast.success(`Saved settings for ${engine.path}/.`);
+      },
+    });
+  };
+
+  return (
+    <form className="space-y-3" onSubmit={submit}>
+      <Textarea
+        label="Description"
+        disabled={busy}
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+        rows={2}
+        maxLength={512}
+      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input
+          label="Default lease TTL"
+          disabled={busy}
+          value={defaultTtl}
+          onChange={(event) => setDefaultTtl(event.target.value)}
+          placeholder="System default"
+          hint={`Loaded: ${formatTtlSeconds(initial.defaultLeaseTtlSeconds)}`}
+          error={defaultError}
+          monospace
+        />
+        <Input
+          label="Max lease TTL"
+          disabled={busy}
+          value={maxTtl}
+          onChange={(event) => setMaxTtl(event.target.value)}
+          placeholder="System default"
+          hint={`Loaded: ${formatTtlSeconds(initial.maxLeaseTtlSeconds)}`}
+          error={maxError}
+          monospace
+        />
+      </div>
+      {(changed || saveError) && (
+        <p role="alert" className="rounded-md border border-danger-200 bg-danger-50 px-3 py-2 text-xs text-danger-700">
+          {changed || saveError?.code === 'conflict'
+            ? 'The mount or settings changed. Your edits are still here. Reloading discards them.'
+            : saveError && describeVaultError(saveError)}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        {(changed || saveError) && (
+          <Button type="button" size="sm" disabled={busy} onClick={onReload}>
+            Reload settings
+          </Button>
+        )}
+        <Button disabled={blocked} type="submit" size="sm" variant="primary" loading={mutation.isPending}>Save settings</Button>
+      </div>
+    </form>
   );
 }
