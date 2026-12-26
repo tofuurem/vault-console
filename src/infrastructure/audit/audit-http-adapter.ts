@@ -53,7 +53,10 @@ function eventFrom(value: unknown): AuditEvent {
     policies: optionalStringArray(event.policies),
     remoteAddress: optionalString(event.remoteAddress),
     outcome,
-    error: optionalString(event.error),
+    // A reader from an older deployment may still return raw upstream errors.
+    error: outcome === 'error'
+      ? (event.error === 'permission denied' || event.error === 'invalid token' ? event.error : 'request failed')
+      : undefined,
   };
 }
 

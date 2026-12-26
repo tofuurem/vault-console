@@ -1,0 +1,10 @@
+# Optional retention administration. Lower limits can remove older versions.
+path "applications/metadata/team/*" {
+  capabilities = ["update"]
+}
+
+# Mount-wide defaults affect every key under applications/. Grant separately
+# from the team prefix when the operator may administer retention defaults.
+path "applications/config" {
+  capabilities = ["read", "update"]
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -33,7 +34,7 @@ func TestSearchReturnsNewestResponsesFirstWithoutBodies(t *testing.T) {
 		auditLine(base.Add(time.Minute), "response", "update", "applications/data/b", "bob", "permission denied"),
 	})
 
-	page, err := NewReader(path, 1<<20).Search(Filter{}, 10)
+	page, err := NewReader(path, 1<<20).Search(context.Background(), Filter{}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,14 +67,14 @@ func TestSearchFiltersAndPaginatesAcrossChunks(t *testing.T) {
 	}
 	reader := NewReader(writeLog(t, lines), 1<<30)
 
-	first, err := reader.Search(Filter{Actor: "BOB"}, 50)
+	first, err := reader.Search(context.Background(), Filter{Actor: "BOB"}, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(first.Events) != 50 || first.Events[0].Path != "applications/data/team/s2999" {
 		t.Fatalf("unexpected first page: %d %+v", len(first.Events), first.Events[0])
 	}
-	second, err := reader.Search(Filter{Actor: "bob", Before: *first.NextBefore}, 50)
+	second, err := reader.Search(context.Background(), Filter{Actor: "bob", Before: *first.NextBefore}, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +82,7 @@ func TestSearchFiltersAndPaginatesAcrossChunks(t *testing.T) {
 		t.Fatalf("second page did not continue: %+v", second.Events[0])
 	}
 
-	text, err := reader.Search(Filter{Text: "team s17"}, 5)
+	text, err := reader.Search(context.Background(), Filter{Text: "team s17"}, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +99,7 @@ func TestSearchStopsAtScanBudgetAndReportsMissingFile(t *testing.T) {
 	for i := 0; i < 2000; i++ {
 		lines = append(lines, auditLine(base, "response", "read", "x", "alice", ""))
 	}
-	page, err := NewReader(writeLog(t, lines), 64*1024).Search(Filter{Operation: "delete"}, 10)
+	page, err := NewReader(writeLog(t, lines), 64*1024).Search(context.Background(), Filter{Operation: "delete"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,18 +111,23 @@ func TestSearchStopsAtScanBudgetAndReportsMissingFile(t *testing.T) {
 	if missing.Status().Available {
 		t.Fatal("missing file reported as available")
 	}
-	if _, err := missing.Search(Filter{}, 1); err == nil {
+	if _, err := missing.Search(context.Background(), Filter{}, 1); err == nil {
 		t.Fatal("expected an error for a missing file")
 	}
 }
 
-func TestReadableError(t *testing.T) {
-	got := readableError("2 errors occurred:\n\t* permission denied\n\t* invalid token\n\n")
-	if got != "permission denied; invalid token" {
-		t.Fatalf("unexpected error text: %q", got)
+func TestCancelledScan(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := NewReader("unused", 1<<20).Search(ctx, Filter{}, 10); err != context.Canceled {
+		t.Fatal(err)
 	}
-	if readableError("") != "" || readableError("plain failure") != "plain failure" {
-		t.Fatal("unexpected handling of empty or plain errors")
+}
+func TestReadableError(t *testing.T) {
+	for raw, want := range map[string]string{"": "", "permission denied": "permission denied", "multi error with an input": "request failed"} {
+		if got := readableError(raw); got != want {
+			t.Fatalf("unexpected error category: %q", got)
+		}
 	}
 }
 
@@ -136,7 +142,7 @@ func TestCursorCrossesScanBudgetAndKeepsEqualTimestamps(t *testing.T) {
 	filter := Filter{Operation: "delete"}
 	var paths []string
 	for range 10 {
-		page, err := reader.Search(filter, 1)
+		page, err := reader.Search(context.Background(), filter, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -164,7 +170,7 @@ func TestHideRoutineSkipsSuccessfulHousekeepingOnly(t *testing.T) {
 		auditLine(base, "response", "read", "auth/token/lookup-self", "mallory", "permission denied"),
 		auditLine(base, "response", "read", "applications/data/a", "alice", ""),
 	})
-	page, err := NewReader(path, 1<<20).Search(Filter{HideRoutine: true}, 10)
+	page, err := NewReader(path, 1<<20).Search(context.Background(), Filter{HideRoutine: true}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,12 +188,12 @@ func TestCursorResumesAfterMultiChunkEventAndRejectsRotatedFile(t *testing.T) {
 		auditLine(at, "response", "read", "after", "alice", ""),
 	})
 	reader := NewReader(path, 6*chunkSize)
-	page, err := reader.Search(Filter{}, 2)
+	page, err := reader.Search(context.Background(), Filter{}, 2)
 	if err != nil || len(page.Events) != 2 || page.Events[1].Path != long || page.NextCursor == "" {
 		t.Fatalf("multi-chunk record was lost: %v", err)
 	}
 	filter := Filter{Cursor: page.NextCursor}
-	older, err := reader.Search(filter, 2)
+	older, err := reader.Search(context.Background(), filter, 2)
 	if err != nil || !older.Exhausted || len(older.Events) != 1 || older.Events[0].Path != "before" {
 		t.Fatalf("unexpected continuation: %v", err)
 	}
@@ -197,18 +203,18 @@ func TestCursorResumesAfterMultiChunkEventAndRejectsRotatedFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("x", 6*chunkSize)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reader.Search(filter, 2); err != errStaleCursor {
+	if _, err := reader.Search(context.Background(), filter, 2); err != errStaleCursor {
 		t.Fatalf("cursor from rotated file returned %v", err)
 	}
 }
 
 func TestOverBudgetLineDoesNotLoop(t *testing.T) {
 	reader := NewReader(writeLog(t, []string{strings.Repeat("x", 4*chunkSize)}), 2*chunkSize)
-	first, err := reader.Search(Filter{}, 1)
+	first, err := reader.Search(context.Background(), Filter{}, 1)
 	if err != nil || first.NextCursor == "" {
 		t.Fatalf("expected cursor after final newline: %v", err)
 	}
-	if _, err := reader.Search(Filter{Cursor: first.NextCursor}, 1); err != errScanBudget {
+	if _, err := reader.Search(context.Background(), Filter{Cursor: first.NextCursor}, 1); err != errScanBudget {
 		t.Fatalf("expected scan budget error, got %v", err)
 	}
 }

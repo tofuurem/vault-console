@@ -1,5 +1,8 @@
 server {
     listen 8080;
+    # Nginx cannot redact request URIs from per-request error logs. Keep startup
+    # diagnostics in stderr and monitor request failures via status/health checks.
+    error_log /dev/null;
     server_name _;
     root /usr/share/nginx/html;
 

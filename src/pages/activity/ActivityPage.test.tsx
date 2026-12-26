@@ -34,13 +34,15 @@ function renderPage(gateway: AuditGateway) {
     session: { serverUrl: 'https://vault.example.test', token: vaultToken('hvs.op'), authMethod: 'token' },
     expireSession: vi.fn(),
   } as unknown as VaultSessionContextValue;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <VaultSessionContext.Provider value={session}>
         <ActivityPage gateway={gateway} />
       </VaultSessionContext.Provider>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe('ActivityPage', () => {
@@ -69,6 +71,23 @@ describe('ActivityPage', () => {
       undefined,
       expect.any(AbortSignal),
     ));
+  });
+
+  it('hides previous events and clears cached filters when the next page is forbidden', async () => {
+    const user = userEvent.setup();
+    const client = renderPage({
+      status: async () => ({ available: true, sizeBytes: 4096 }),
+      events: async (_session, _filter, before) => {
+        if (before) throw new VaultError('authorization', { status: 403 });
+        return page(['demo/data/old-event']);
+      },
+    });
+    client.setQueryData(['vault', 'audit-events', 'older-filter'], { pages: [] });
+    expect(await screen.findByText('demo/data/old-event')).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: 'Load older activity' }));
+    expect(await screen.findByRole('heading', { name: 'You cannot view the activity log' })).toBeVisible();
+    expect(screen.queryByText('demo/data/old-event')).not.toBeInTheDocument();
+    await waitFor(() => expect(client.getQueriesData({ queryKey: ['vault', 'audit-events'] })).toEqual([]));
   });
 
   it('explains missing setup and missing permission', async () => {

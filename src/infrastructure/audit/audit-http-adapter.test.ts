@@ -19,7 +19,7 @@ describe('AuditHttpAdapter', () => {
         path: 'applications/data/a',
         actor: 'alice',
         outcome: 'error',
-        error: 'permission denied',
+        error: 'raw upstream diagnostic value',
       }],
       scannedBytes: 2048,
       exhausted: false,
@@ -31,7 +31,7 @@ describe('AuditHttpAdapter', () => {
       '2026-10-26T00:00:00Z',
     );
 
-    expect(page.events[0]).toMatchObject({ actor: 'alice', outcome: 'error' });
+    expect(page.events[0]).toMatchObject({ actor: 'alice', outcome: 'error', error: 'request failed' });
     const [url, init] = fetchRequest.mock.calls[0];
     expect(String(url)).toBe('https://vault.example.test/audit-api/v1/events?limit=100&q=prod&outcome=error&before=2026-10-26T00%3A00%3A00Z');
     expect(new Headers(init?.headers).get('X-Vault-Token')).toBe('hvs.op');

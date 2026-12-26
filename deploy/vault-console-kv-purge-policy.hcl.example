@@ -1,0 +1,8 @@
+# Optional addition to daily. Irreversibly removes versions or the entire key.
+path "applications/metadata/team/*" {
+  capabilities = ["delete"]
+}
+
+path "applications/destroy/team/*" {
+  capabilities = ["update"]
+}

@@ -82,6 +82,15 @@ if [ "$(curl --fail --silent --show-error "${container_test_origin}/healthz")" !
   echo "Production container health endpoint returned an unexpected body." >&2
   exit 1
 fi
+# Both direct navigation and upstream failures must keep paths and headers out of logs.
+marker="vc-private-marker-${container_test_id}"
+for route in "/explorer/demo?secret=$marker" "/access-control/users/$marker" "/v1/$marker" "/audit-api/v1/events?q=$marker"; do
+  curl -sS -o /dev/null -H "X-Vault-Token: $marker" -e "https://example.invalid/$marker" "${container_test_origin}$route"
+done
+if docker logs "${container_test_name}" 2>&1 | grep -F "$marker" >/dev/null; then
+  echo "Private request metadata appeared in container logs." >&2
+  exit 1
+fi
 container_test_runtime="$(curl --fail --silent --show-error "${container_test_origin}/runtime-config.js")"
 if ! printf '%s' "${container_test_runtime}" | grep -F 'allowCustomVaultAddress: true' >/dev/null \
   || ! printf '%s' "${container_test_runtime}" | grep -F 'userpassMount: "teams/userpass"' >/dev/null \

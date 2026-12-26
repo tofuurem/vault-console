@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -50,7 +51,10 @@ func (r *Reader) Status() Status {
 
 // Search scans the file backwards so the newest events are found first and
 // stops after limit matches or maxScanBytes, whichever comes first.
-func (r *Reader) Search(filter Filter, limit int) (Page, error) {
+func (r *Reader) Search(ctx context.Context, filter Filter, limit int) (Page, error) {
+	if err := ctx.Err(); err != nil {
+		return Page{}, err
+	}
 	file, err := os.Open(r.path)
 	if err != nil {
 		return Page{}, err
@@ -76,6 +80,9 @@ func (r *Reader) Search(filter Filter, limit int) (Page, error) {
 	var fragments [][]byte
 	var fragmentBytes int64
 	for offset > 0 {
+		if err := ctx.Err(); err != nil {
+			return Page{}, err
+		}
 		remaining := r.maxScanBytes - page.ScannedBytes
 		if remaining == 0 {
 			boundary := offset + fragmentBytes
@@ -107,6 +114,9 @@ func (r *Reader) Search(filter Filter, limit int) (Page, error) {
 				break
 			}
 			if len(fragments) > 0 {
+				if err := ctx.Err(); err != nil {
+					return Page{}, err
+				}
 				fragments = append(fragments, line)
 				slices.Reverse(fragments)
 				line = bytes.Join(fragments, nil)

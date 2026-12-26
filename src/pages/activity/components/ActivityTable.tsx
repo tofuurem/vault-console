@@ -27,7 +27,11 @@ function EventRow({ event }: { readonly event: AuditEvent }) {
       </td>
       <td className="max-w-[28rem] px-4 py-2.5">
         <span className="break-all font-mono text-foreground-800">{event.path || '/'}</span>
-        {event.error && <span className="mt-0.5 block text-[11px] text-danger-700">{event.error}</span>}
+        {event.outcome === 'error' && (
+          <span className="mt-0.5 block text-[11px] text-danger-700">
+            {event.error && <span>{event.error}</span>} · Request ID {event.requestId}
+          </span>
+        )}
       </td>
       <td className="px-4 py-2.5">
         {event.outcome === 'ok'

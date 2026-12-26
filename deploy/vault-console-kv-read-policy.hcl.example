@@ -1,0 +1,24 @@
+# Read-only KV v2 policy example for the applications/team prefix.
+# Replace both the mount and prefix, then remove every capability the operator
+# does not need. LIST reveals logical key names inside the granted scope.
+
+path "sys/internal/ui/mounts" {
+  capabilities = ["read"]
+}
+
+# Optional capability preflight. Vault remains authoritative for every call.
+path "sys/capabilities-self" {
+  capabilities = ["update"]
+}
+
+path "applications/data/team/*" {
+  capabilities = ["read"]
+}
+
+path "applications/metadata/team" {
+  capabilities = ["list"]
+}
+
+path "applications/metadata/team/*" {
+  capabilities = ["read", "list"]
+}

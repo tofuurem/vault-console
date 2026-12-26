@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -30,11 +31,12 @@ func loadConfig() (config, error) {
 		caBundle:     os.Getenv("VAULT_CACERT"),
 		maxScanBytes: 256 << 20,
 	}
-	if !strings.HasPrefix(cfg.upstream, "http://") && !strings.HasPrefix(cfg.upstream, "https://") {
+	origin, err := url.Parse(cfg.upstream)
+	if err != nil || (origin.Scheme != "https" && origin.Scheme != "http") || origin.Hostname() == "" || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" {
 		return cfg, fmt.Errorf("VAULT_UPSTREAM must be an HTTP or HTTPS origin")
 	}
 	if raw := os.Getenv("AUDIT_READER_MAX_SCAN_MB"); raw != "" {
-		mb, err := strconv.Atoi(raw)
+		mb, err := strconv.ParseUint(raw, 10, 43)
 		if err != nil || mb < 1 {
 			return cfg, fmt.Errorf("AUDIT_READER_MAX_SCAN_MB must be a positive number")
 		}
@@ -66,7 +68,11 @@ func httpClient(caBundle string) (*http.Client, error) {
 		}
 		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
-	return &http.Client{Transport: transport, Timeout: 10 * time.Second}, nil
+	return &http.Client{
+		Transport: transport, Timeout: 10 * time.Second,
+		// The configured origin must route directly to the active Vault node.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}, nil
 }
 
 func main() {
@@ -80,7 +86,7 @@ func main() {
 	}
 	server := &Server{
 		reader:     NewReader(cfg.auditLog, cfg.maxScanBytes),
-		authorizer: NewAuthorizer(cfg.upstream, client, 30*time.Second),
+		authorizer: NewAuthorizer(cfg.upstream, client),
 	}
 	httpServer := &http.Server{
 		Addr:              cfg.listen,

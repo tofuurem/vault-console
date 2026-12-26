@@ -20,7 +20,7 @@ path "applications/metadata/team" {
 }
 
 path "applications/metadata/team/*" {
-  capabilities = ["read", "list", "update", "delete"]
+  capabilities = ["read", "list"]
 }
 
 path "applications/delete/team/*" {
@@ -29,16 +29,6 @@ path "applications/delete/team/*" {
 
 path "applications/undelete/team/*" {
   capabilities = ["update"]
-}
-
-path "applications/destroy/team/*" {
-  capabilities = ["update"]
-}
-
-# Mount-wide defaults affect every key under applications/. Grant separately
-# from the team prefix when the operator may administer retention defaults.
-path "applications/config" {
-  capabilities = ["read", "update"]
 }
 
 # Normally inherited from Vault's default policy. Keep these explicit only for
