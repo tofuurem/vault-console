@@ -676,12 +676,13 @@ credentials, permanent delete, unseal) откат образа не отменя
 ### Обновление с 0.11.1 до 0.11.2
 
 Консоль не требует миграции KV, смены политик или обновления самого Vault.
-Сохраните прежнюю конфигурацию и digest развёрнутого образа. Для проверки
-кандидата соберите локальный образ и задайте `VAULT_CONSOLE_IMAGE=vault-console:0.11.2`
-в конфигурации Compose.
+Сохраните прежнюю конфигурацию и digest развёрнутого образа. Скопируйте
+`VAULT_CONSOLE_IMAGE` из [README](README.md#опубликованный-образ) в `.env`.
+Для локальной сборки из тега `v0.11.2` выполните
+`docker build -t vault-console:0.11.2 .` и задайте
+`VAULT_CONSOLE_IMAGE=vault-console:0.11.2`.
 
 ```bash
-docker build -t vault-console:0.11.2 .
 docker compose up -d --no-build --wait
 ```
 
